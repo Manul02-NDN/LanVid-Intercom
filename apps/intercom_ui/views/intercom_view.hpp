@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+
+#include "app/app_state.hpp"
+#include "theme/studio_theme.hpp"
+
+namespace lvi::ui {
+
+struct IntercomViewCallbacks {
+    std::function<void(bool)> on_ptt_changed;
+    std::function<void(bool)> on_latch_changed;
+    std::function<void(bool)> on_all_call_changed;
+    std::function<void(LviPartylineGroup, bool)> on_group_talk_changed;
+    std::function<void()> on_trigger_chime;
+    std::function<void(bool)> on_mic_mute_changed;
+    std::function<void(bool)> on_listen_mute_changed;
+    std::function<void(float)> on_mic_gain_changed;
+    std::function<void(float)> on_rx_volume_changed;
+    std::function<void(float)> on_sidetone_changed;
+    std::function<void(bool)> on_exclusive_pgm_changed;
+
+    // Per-channel (Director mode)
+    std::function<void(uint32_t, bool)> on_channel_talk_changed;
+    std::function<void(uint32_t, bool)> on_channel_momentary_changed;
+    std::function<void(uint32_t, bool)> on_channel_listen_changed;
+    std::function<void(uint32_t, LviPartylineGroup)> on_channel_group_changed;
+    std::function<void(uint32_t, const std::string&)> on_channel_rename;
+    std::function<void(uint32_t, LviTallyState, bool)> on_channel_tally_changed;
+
+    // Navigation & port retry
+    std::function<void()> on_open_connections_tab;
+    std::function<void()> on_retry_port_5022;
+};
+
+void render_intercom_view(AppState& state, uint64_t now_ms, const StudioPalette& pal,
+                          const StudioFonts& fonts, const IntercomViewCallbacks& cbs);
+
+}  // namespace lvi::ui

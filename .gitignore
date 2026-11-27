@@ -1,0 +1,9 @@
+build/
+build-*/
+_deps/
+.DS_Store
+*.user
+*.suo
+*.swp
+compile_commands.json
+screenshots/

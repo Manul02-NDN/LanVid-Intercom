@@ -1,0 +1,212 @@
+#include "theme/i18n.hpp"
+
+#include <array>
+
+namespace lvi::ui {
+
+namespace {
+
+struct Entry {
+    const char* uk;
+    const char* en;
+};
+
+constexpr std::array<Entry, size_t(Str::Count)> kTable = {{
+    // Top bar & Navigation
+    {"LanVid", "LanVid"},
+    {"Режисер", "Director"},
+    {"Белтпак", "Beltpack"},
+    {"Інтерком", "Intercom"},
+    {"Підключення", "Connections"},
+    {"Моніторинг", "Monitoring"},
+    {"В ЕФІРІ", "ON AIR"},
+    {"Онлайн", "Online"},
+    {"Очікування", "Listening"},
+    {"Підключено", "Connected"},
+    {"Зупинено", "Stopped"},
+    {"Помилка", "Error"},
+    {"Мова інтерфейсу", "Interface Language"},
+    {"Темна тема (Studio Dark)", "Dark Theme (Studio Dark)"},
+    {"Світла тема (Studio Light)", "Light Theme (Studio Light)"},
+    {"Скинути масштаб (100%)", "Reset UI Scale (100%)"},
+    {"Зберегти конфігурацію", "Save Configuration"},
+    {"Надіслати сигнал виклику", "Send Call Chime"},
+
+    // Director Master Bar & Operator Matrix
+    {"PTT · ГОВОРИТИ (Space)", "PTT · PUSH TO TALK (Space)"},
+    {"ПЕРЕДАЧА · В ЕФІРІ", "TRANSMITTING · LIVE"},
+    {"LATCH", "LATCH"},
+    {"ALL CALL", "ALL CALL"},
+    {"Група A", "Group A"},
+    {"Група B", "Group B"},
+    {"Виклик", "Chime"},
+    {"Усі (16)", "All (16)"},
+    {"Група A", "Group A"},
+    {"Група B", "Group B"},
+    {"Онлайн", "Online"},
+    {"Ексклюзивний PGM", "Exclusive PGM"},
+    {"Онлайн", "Online"},
+    {"Офлайн", "Offline"},
+    {"ГОВОРИТЬ", "SPEAKING"},
+    {"В ЕФІРІ", "ON AIR"},
+    {"ПРЕВ'Ю", "PREVIEW"},
+    {"ОЧІКУВАННЯ", "STANDBY"},
+    {"TALK", "TALK"},
+    {"ГОВОРИМО", "TALKING"},
+    {"LISTEN", "LISTEN"},
+    {"REC", "REC"},
+    {"Перейменувати", "Rename"},
+    {"Назва оператора / камери", "Operator / Camera Label"},
+    {"Наприклад: CAM 1 — Загальний", "e.g. CAM 1 — Wide"},
+    {"Жоден оператор ще не підключився. Відскануйте QR у вкладці «Підключення» або підключіть LanVid Camera / Белтпак.",
+     "No operator stations connected yet. Scan the QR code in Connections or connect LanVid Camera / Beltpack."},
+    {"Порт :5022 зайнятий (напр., OBS) — Інтерком на :%u. Вкажіть порт %u у LanVid Camera або зупиніть Tally-сервер в OBS.",
+     "Port :5022 is busy (e.g. OBS) — Intercom bound :%u. Set Tally port %u in LanVid Camera or stop Tally server in OBS."},
+    {"Повторити :5022", "Retry :5022"},
+
+    // Beltpack Console
+    {"Станція оператора · Белтпак", "Operator Station · Beltpack"},
+    {"ОЧІКУВАННЯ · STANDBY", "STANDBY"},
+    {"ПРИГОТУВАТИСЬ · PREVIEW", "PREVIEW · CUED"},
+    {"В ЕФІРІ · PROGRAM ON AIR", "PROGRAM · ON AIR"},
+    {"РЕЖИСЕР ГОВОРИТЬ · ПРИГЛУШЕННЯ ЕФІРУ", "DIRECTOR SPEAKING · PROGRAM DUCKING"},
+    {"Канал IFB активний · Очікування режисера", "IFB Channel Ready · Listening for Director"},
+    {"Ducking: %.0f dB", "Ducking: %.0f dB"},
+    {"ТРИМАЙТЕ ЩОБ ГОВОРИТИ (SPACE)", "HOLD TO TALK (SPACE)"},
+    {"МІКРОФОН В ЕФІРІ · ГОВОРИМО", "MIC LIVE · TRANSMITTING"},
+    {"Викликати режисера", "Call Director"},
+    {"Вимк. мікрофон", "Mute Mic"},
+    {"Вимк. навушники", "Mute IFB"},
+    {"Пульт режисера:", "Director Desk:"},
+    {"Станція:", "Station:"},
+    {"Змінити пульт", "Change Desk"},
+
+    // Bottom Audio Dock
+    {"Мікрофон", "Mic TX"},
+    {"Навушники", "IFB RX"},
+    {"Самопрослух.", "Sidetone"},
+    {"Готовий · Пробіл (PTT)", "Ready · Hold Space (PTT)"},
+    {"ПЕРЕДАЧА ГОЛОСУ", "VOICE TX ACTIVE"},
+    {"ALL CALL · УСІМ СТАНЦІЯМ", "ALL CALL · ALL STATIONS"},
+    {"МІКРОФОН ВИМКНЕНО", "MICROPHONE MUTED"},
+    {"GATE OPEN", "GATE OPEN"},
+    {"GATE", "GATE"},
+
+    // Connections View
+    {"Підключення та станції", "Connections & Stations"},
+    {"Режим режисера · %u онлайн із 16 · UDP :%u", "Director Mode · %u of 16 online · UDP :%u"},
+    {"Режим белтпака · Підключення до %s:%u", "Beltpack Mode · Target %s:%u"},
+    {"Сканувати LAN", "Scan LAN"},
+    {"Підкл. по IP", "Connect by IP"},
+    {"QR-код", "QR Pairing"},
+    {"Підключені станції та камери", "Connected Stations & Cameras"},
+    {"Знайдені пульти LanVid у мережі LAN", "Discovered LanVid Desks on LAN"},
+    {"Підключення до цього пульта", "Pair to This Intercom Desk"},
+    {"Підключених камер або белтпаків поки немає. Запустіть LanVid Camera або інший екземпляр LanVid Intercom у режимі «Белтпак».",
+     "No cameras or beltpacks connected yet. Open LanVid Camera or another LanVid Intercom instance in Beltpack mode."},
+    {"Натисніть «Сканувати LAN», щоб знайти активні пульти режисера або OBS LanVid Studio у локальній мережі.",
+     "Click Scan LAN to discover active LanVid Intercom Director Desks or OBS LanVid Studio servers on the network."},
+    {"Підключитися", "Connect"},
+    {"Підключено", "Connected"},
+    {"Синхр. мітку", "Sync Tag"},
+    {"Відскануйте у LanVid Camera або скопіюйте адресу для підключення белтпака по Wi-Fi / LAN.",
+     "Scan in LanVid Camera or copy the URI to connect an operator beltpack over Wi-Fi / LAN."},
+    {"Скопіювати адресу підключення", "Copy Connection Address"},
+    {"Служби виявлення", "Discovery Services"},
+    {"Підключення белтпака по IP", "Connect Beltpack by IP"},
+    {"Вкажіть IP-адресу пульта режисера (або LanVid Studio / OBS) та номер станції.",
+     "Enter the Director Desk (or OBS LanVid Studio) IP address, UDP port, and station ID."},
+    {"IP-адреса пульта:", "Director IP:"},
+    {"UDP-порт:", "UDP Port:"},
+    {"Номер станції (1..16):", "Station ID (1..16):"},
+    {"Ім'я оператора:", "Operator Name:"},
+    {"Підключитися як Белтпак", "Connect as Beltpack"},
+    {"Застосувати", "Apply"},
+    {"Скасувати", "Cancel"},
+    {"QR-підключення до LanVid Intercom", "QR Pairing for LanVid Intercom"},
+
+    // Monitoring & Settings View
+    {"Моніторинг та налаштування", "Monitoring & Settings"},
+    {"Телеметрія голосу Opus 48 кГц, аудіо-мікшер, Noise Gate та параметри мережі LanVid",
+     "48 kHz Opus voice telemetry, studio audio console, noise gate, and LanVid network settings"},
+    {"Телеметрія інтеркому в реальному часі", "Real-Time Intercom Telemetry"},
+    {"Скинути графік", "Reset Chart"},
+    {"Голосовий трафік", "Voice Traffic"},
+    {"Активні станції", "Active Stations"},
+    {"Надійність Wi-Fi", "Wi-Fi Reliability"},
+    {"Аудіо-рушій", "Audio Engine"},
+    {"кбіт/с", "kbps"},
+    {"Динаміка голосового потоку (60 с · TX / RX)", "Live Voice Stream Activity (60s · TX / RX)"},
+    {"Передача (TX)", "Transmit (TX)"},
+    {"Прийом (RX)", "Receive (RX)"},
+    {"Дублікати (1+1)", "Dup Drops (1+1)"},
+    {"Кодек: Opus 48 кГц моно (10 мс)", "Codec: Opus 48 kHz mono (10 ms)"},
+    {"Wi-Fi 1+1", "Wi-Fi 1+1"},
+    {"Увімк.", "ON"},
+    {"Вимк.", "OFF"},
+    {"Ducking", "Ducking"},
+    {"Noise Gate", "Noise Gate"},
+    {"Студійний аудіо-пульт · Мікрофон та Навушники (IFB)", "Studio Audio Console · Mic & Headphones (IFB)"},
+    {"Мікрофон:", "Microphone:"},
+    {"Навушники (IFB):", "Headphones (IFB):"},
+    {"Системний пристрій за замовчуванням", "System Default Device"},
+    {"MIC TX", "MIC TX"},
+    {"IFB RX", "IFB RX"},
+    {"Самопрослуховування (Sidetone)", "Sidetone Monitoring"},
+    {"Шумоподавлення (Noise Gate)", "Microphone Noise Gate"},
+    {"Поріг відкриття Gate", "Gate Open Threshold"},
+    {"Приглушення ефіру (Auto-Ducking)", "Program Auto-Ducking"},
+
+    // Settings Cards
+    {"Інтерком та режим роботи", "Intercom & Operation Mode"},
+    {"Роль цієї програми", "Application Role"},
+    {"«Режисер» керує до 16 операторами; «Белтпак» підключається як абонент.",
+     "Director manages up to 16 operators; Beltpack connects as a station client."},
+    {"Назва пульта / станції", "Desk / Station Name"},
+    {"Відображається при LAN-виявленні та у списку станцій.",
+     "Shown during LAN discovery and in the studio channel list."},
+    {"Ексклюзивний PGM ON AIR (авто-зняття попередньої камери)",
+     "Exclusive PGM ON AIR (auto-clear previous program camera)"},
+    {"Сигнал виклику (Call Chime)", "Enable Call Alert Chime"},
+    {"Автозбереження налаштувань", "Auto-save settings on change"},
+
+    {"Мережа та протокол LanVid", "Network & LanVid Protocol"},
+    {"Мережевий інтерфейс", "Network Interface"},
+    {"Використовується для QR-адреси та LAN-анонсів.",
+     "Used for QR pairing address and LAN advertisements."},
+    {"Усі інтерфейси (0.0.0.0)", "All Interfaces (0.0.0.0)"},
+    {"UDP-порт інтеркому / Tally", "Intercom / Tally UDP Port"},
+    {"5022 — стандарт LanVid Camera; 5024 — окремий пульт поряд з OBS.",
+     "5022 = standard LanVid Camera port; 5024 = standalone desk alongside OBS."},
+    {":5022 (Камери / Студія)", ":5022 (Camera / Studio)"},
+    {":5024 (Окремий пульт)", ":5024 (Standalone Desk)"},
+    {"Порт LAN-виявлення", "Discovery Port"},
+    {"Захист Wi-Fi та надійність", "Wi-Fi Protection & Reliability"},
+    {"Wi-Fi 1+1 Redundancy (дублювання пакетів)", "Wi-Fi 1+1 Redundancy (staggered duplicates)"},
+    {"Зсув дубліката", "Duplicate Stagger"},
+    {"Служби виявлення у мережі", "Network Discovery Services"},
+    {"LAN-виявлення Інтеркому (UDP :5025)", "Intercom LAN Discovery (UDP :5025)"},
+    {"Сумісність з LanVid Camera (UDP :5023)", "LanVid Camera Discovery (UDP :5023)"},
+    {"mDNS / Bonjour (_lanvid._udp)", "mDNS / Bonjour (_lanvid._udp)"},
+
+    // Toasts
+    {"Конфігурацію збережено", "Configuration saved"},
+    {"Налаштування застосовано", "Settings applied"},
+    {"Не вдалося перезапустити на обраному порту", "Failed to restart on selected port"},
+    {"Адресу підключення скопійовано", "Connection address copied to clipboard"},
+    {"Сигнал виклику надіслано", "Call alert chime sent"},
+    {"Мітку камери синхронізовано", "Camera badge synced"},
+    {"Історію графіка скинуто", "Telemetry chart reset"},
+    {"Сканування мережі завершено", "LAN desk scan complete"},
+    {"Режим роботи перемкнено", "Operation role switched"},
+}};
+
+}  // namespace
+
+const char* tr(UiLang lang, Str key) noexcept {
+    const size_t idx = size_t(key);
+    if (idx >= kTable.size()) return "";
+    return (lang == UiLang::En) ? kTable[idx].en : kTable[idx].uk;
+}
+
+}  // namespace lvi::ui

@@ -1,0 +1,185 @@
+#include "audio/voice_dsp.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "common/util.hpp"
+
+namespace lvi {
+
+namespace {
+constexpr float kTwoPi = 6.28318530717958647692f;
+constexpr int kChimeTone1Samples = 4080;  // 85 ms @ 48 kHz (880 Hz A5)
+constexpr int kChimeTone2Samples = 5280;  // 110 ms @ 48 kHz (1174.66 Hz D6)
+constexpr int kChimeTotalSamples = kChimeTone1Samples + kChimeTone2Samples;
+constexpr int kGateHoldSamples = 9600;    // 200 ms hold
+}  // namespace
+
+void VoiceDsp::reset() noexcept {
+    env_ = 0.0f;
+    gate_gain_ = 0.0f;
+    hold_samples_ = 0;
+    chime_pos_ = 0;
+    chime_phase_ = 0.0f;
+    gate_open_.store(false, std::memory_order_relaxed);
+    chime_remaining_.store(0, std::memory_order_relaxed);
+}
+
+void VoiceDsp::set_mic_gain(float gain) noexcept {
+    mic_gain_.store(std::clamp(gain, 0.0f, 2.0f), std::memory_order_relaxed);
+}
+
+void VoiceDsp::set_noise_gate(bool enabled, float threshold_db) noexcept {
+    const float th = std::clamp(threshold_db, -70.0f, -10.0f);
+    gate_open_lin_.store(detail::db_to_linear(th), std::memory_order_relaxed);
+    gate_close_lin_.store(detail::db_to_linear(th - 6.0f), std::memory_order_relaxed);
+    gate_enabled_.store(enabled, std::memory_order_relaxed);
+}
+
+void VoiceDsp::trigger_chime() noexcept {
+    chime_remaining_.store(kChimeTotalSamples, std::memory_order_release);
+}
+
+bool VoiceDsp::is_chime_active() const noexcept {
+    return chime_remaining_.load(std::memory_order_acquire) > 0;
+}
+
+float VoiceDsp::process_mic(float* samples, int frames, bool& out_gate_open,
+                            bool& out_chime_active) noexcept {
+    if (!samples || frames <= 0) {
+        out_gate_open = false;
+        out_chime_active = false;
+        return -120.0f;
+    }
+
+    const float gain = mic_gain_.load(std::memory_order_relaxed);
+    const bool use_gate = gate_enabled_.load(std::memory_order_relaxed);
+    const float open_th = gate_open_lin_.load(std::memory_order_relaxed);
+    const float close_th = gate_close_lin_.load(std::memory_order_relaxed);
+
+    // Fast attack (~2 ms), smooth release (~40 ms)
+    constexpr float kEnvAttack = 0.020f;
+    constexpr float kEnvRelease = 0.0008f;
+    constexpr float kGainAttack = 0.025f;
+    constexpr float kGainRelease = 0.0012f;
+
+    int rem = chime_remaining_.load(std::memory_order_acquire);
+    if (rem == kChimeTotalSamples) {
+        chime_pos_ = 0;
+        chime_phase_ = 0.0f;
+    }
+    const bool chime_now = (rem > 0);
+
+    float peak = 0.0f;
+    bool open_state = gate_open_.load(std::memory_order_relaxed);
+
+    for (int i = 0; i < frames; ++i) {
+        float x = samples[i] * gain;
+        const float ax = std::fabs(x);
+        const float coeff = (ax > env_) ? kEnvAttack : kEnvRelease;
+        env_ += (ax - env_) * coeff;
+
+        if (!use_gate) {
+            open_state = true;
+            gate_gain_ = 1.0f;
+        } else {
+            if (env_ >= open_th) {
+                open_state = true;
+                hold_samples_ = kGateHoldSamples;
+            } else if (open_state) {
+                if (hold_samples_ > 0) {
+                    --hold_samples_;
+                } else if (env_ < close_th) {
+                    open_state = false;
+                }
+            }
+            const float target_g = open_state ? 1.0f : 0.0f;
+            const float gc = (target_g > gate_gain_) ? kGainAttack : kGainRelease;
+            gate_gain_ += (target_g - gate_gain_) * gc;
+            if (gate_gain_ < 1e-4f && !open_state) gate_gain_ = 0.0f;
+            x *= gate_gain_;
+        }
+
+        if (rem > 0) {
+            const bool first_tone = (chime_pos_ < kChimeTone1Samples);
+            const float freq = first_tone ? 880.0f : 1174.66f;
+            const int seg_pos = first_tone ? chime_pos_ : (chime_pos_ - kChimeTone1Samples);
+            const int seg_len = first_tone ? kChimeTone1Samples : kChimeTone2Samples;
+            // Raised cosine fade-in / fade-out per tone (8 ms ramps)
+            float env_c = 1.0f;
+            constexpr int kRamp = 384;
+            if (seg_pos < kRamp) env_c = float(seg_pos) / float(kRamp);
+            else if (seg_pos > seg_len - kRamp) env_c = float(seg_len - seg_pos) / float(kRamp);
+            const float tone = std::sin(chime_phase_) * 0.28f * std::clamp(env_c, 0.0f, 1.0f);
+            chime_phase_ += kTwoPi * freq / float(kSampleRate);
+            if (chime_phase_ >= kTwoPi) chime_phase_ -= kTwoPi;
+            x += tone;
+            ++chime_pos_;
+            --rem;
+        }
+
+        // Gentle soft limiter above 0.92
+        if (x > 0.92f) x = 0.92f + 0.08f * std::tanh((x - 0.92f) * 8.0f);
+        else if (x < -0.92f) x = -0.92f + 0.08f * std::tanh((x + 0.92f) * 8.0f);
+
+        samples[i] = std::clamp(x, -1.0f, 1.0f);
+        peak = std::max(peak, std::fabs(samples[i]));
+    }
+
+    if (chime_now) {
+        chime_remaining_.store(std::max(0, rem), std::memory_order_release);
+    }
+    gate_open_.store(open_state, std::memory_order_relaxed);
+    out_gate_open = open_state;
+    out_chime_active = chime_now;
+    return detail::linear_to_dbfs(peak);
+}
+
+bool VoiceDsp::synthesize_chime_only(float* out_samples, int frames) noexcept {
+    if (!out_samples || frames <= 0) return false;
+    int rem = chime_remaining_.load(std::memory_order_acquire);
+    if (rem <= 0) return false;
+    if (rem == kChimeTotalSamples) {
+        chime_pos_ = 0;
+        chime_phase_ = 0.0f;
+    }
+
+    for (int i = 0; i < frames; ++i) {
+        if (rem > 0) {
+            const bool first_tone = (chime_pos_ < kChimeTone1Samples);
+            const float freq = first_tone ? 880.0f : 1174.66f;
+            const int seg_pos = first_tone ? chime_pos_ : (chime_pos_ - kChimeTone1Samples);
+            const int seg_len = first_tone ? kChimeTone1Samples : kChimeTone2Samples;
+            float env_c = 1.0f;
+            constexpr int kRamp = 384;
+            if (seg_pos < kRamp) env_c = float(seg_pos) / float(kRamp);
+            else if (seg_pos > seg_len - kRamp) env_c = float(seg_len - seg_pos) / float(kRamp);
+            out_samples[i] = std::sin(chime_phase_) * 0.28f * std::clamp(env_c, 0.0f, 1.0f);
+            chime_phase_ += kTwoPi * freq / float(kSampleRate);
+            if (chime_phase_ >= kTwoPi) chime_phase_ -= kTwoPi;
+            ++chime_pos_;
+            --rem;
+        } else {
+            out_samples[i] = 0.0f;
+        }
+    }
+    chime_remaining_.store(std::max(0, rem), std::memory_order_release);
+    return true;
+}
+
+float VoiceDsp::apply_smooth_gain(float* samples, int frames, float target_gain,
+                                  float& cur_gain) noexcept {
+    if (!samples || frames <= 0) return -120.0f;
+    float peak = 0.0f;
+    const float step = (target_gain - cur_gain) / float(std::max(1, frames));
+    for (int i = 0; i < frames; ++i) {
+        cur_gain += step;
+        const float v = std::clamp(samples[i] * cur_gain, -1.0f, 1.0f);
+        samples[i] = v;
+        peak = std::max(peak, std::fabs(v));
+    }
+    cur_gain = target_gain;
+    return detail::linear_to_dbfs(peak);
+}
+
+}  // namespace lvi
