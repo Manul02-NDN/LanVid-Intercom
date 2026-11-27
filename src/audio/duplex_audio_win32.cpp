@@ -1,10 +1,12 @@
 #include "audio/duplex_audio_io.hpp"
 
 #include <windows.h>
+#include <initguid.h>
+#include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <avrt.h>
+#include <propkeydef.h>
 #include <functiondiscoverykeys_devpkey.h>
-#include <mmdeviceapi.h>
 
 #include <algorithm>
 #include <atomic>
