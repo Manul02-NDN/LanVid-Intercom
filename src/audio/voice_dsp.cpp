@@ -105,7 +105,8 @@ float VoiceDsp::process_mic(float* samples, int frames, bool& out_gate_open,
     constexpr float kGainAttack = 0.025f;
     constexpr float kGainRelease = 0.0012f;
 
-    int rem = chime_remaining_.load(std::memory_order_acquire);
+    const int rem_loaded = chime_remaining_.load(std::memory_order_acquire);
+    int rem = rem_loaded;
     if (rem == kChimeTotalSamples) {
         chime_pos_ = 0;
         chime_phase_ = 0.0f;
@@ -182,7 +183,10 @@ float VoiceDsp::process_mic(float* samples, int frames, bool& out_gate_open,
     }
 
     if (chime_now) {
-        chime_remaining_.store(std::max(0, rem), std::memory_order_release);
+        // Keep a trigger_chime() that arrived while this block was rendering (CAS, not a blind store).
+        int expected = rem_loaded;
+        chime_remaining_.compare_exchange_strong(expected, std::max(0, rem), std::memory_order_acq_rel,
+                                                 std::memory_order_acquire);
     }
     gate_open_.store(open_state, std::memory_order_relaxed);
     out_gate_open = open_state;
@@ -192,7 +196,8 @@ float VoiceDsp::process_mic(float* samples, int frames, bool& out_gate_open,
 
 bool VoiceDsp::synthesize_chime_only(float* out_samples, int frames) noexcept {
     if (!out_samples || frames <= 0) return false;
-    int rem = chime_remaining_.load(std::memory_order_acquire);
+    const int rem_loaded = chime_remaining_.load(std::memory_order_acquire);
+    int rem = rem_loaded;
     if (rem <= 0) return false;
     if (rem == kChimeTotalSamples) {
         chime_pos_ = 0;
@@ -218,7 +223,9 @@ bool VoiceDsp::synthesize_chime_only(float* out_samples, int frames) noexcept {
             out_samples[i] = 0.0f;
         }
     }
-    chime_remaining_.store(std::max(0, rem), std::memory_order_release);
+    int expected = rem_loaded;
+    chime_remaining_.compare_exchange_strong(expected, std::max(0, rem), std::memory_order_acq_rel,
+                                             std::memory_order_acquire);
     return true;
 }
 

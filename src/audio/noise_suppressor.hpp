@@ -62,6 +62,7 @@ private:
     std::array<float, kFftSize> ola_buf_{};
     std::array<float, kHopSize> out_ready_{};
     int hop_pos_ = 0;
+    bool bypassed_ = true;  // true while fully bypassed (dry pass-through)
 
     // Scratch FFT buffers
     std::array<float, kFftSize> fft_re_{};
