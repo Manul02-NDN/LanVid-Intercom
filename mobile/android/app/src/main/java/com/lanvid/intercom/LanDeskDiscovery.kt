@@ -78,10 +78,16 @@ class LanDeskDiscovery(
                                 val ip = info.host?.hostAddress ?: return
                                 val attrs = info.attributes
                                 val role = attrs["role"]?.decodeToString()?.lowercase() ?: "intercom"
-                                val iport = attrs["iport"]?.decodeToString()?.toIntOrNull()
-                                    ?: attrs["tport"]?.decodeToString()?.toIntOrNull()
-                                    ?: info.port.takeIf { it > 0 }
-                                    ?: 5024
+                                // Cameras (other phones) and audio-only nodes are not desks. Video studios
+                                // (OBS, LanVid Monitor) carry intercom on their TALLY port, never on the
+                                // advertised video port.
+                                if (role == "camera" || role == "audio") return
+                                fun attrPort(key: String) = attrs[key]?.decodeToString()?.toIntOrNull()?.takeIf { it in 1..65535 }
+                                val iport = if (role == "intercom") {
+                                    attrPort("iport") ?: attrPort("tport") ?: info.port.takeIf { it > 0 } ?: 5024
+                                } else {
+                                    attrPort("tport") ?: attrPort("tally") ?: 5022
+                                }
                                 upsert(
                                     DiscoveredDesk(
                                         ip = ip,

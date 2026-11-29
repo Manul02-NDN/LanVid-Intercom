@@ -81,6 +81,8 @@ final class LanIntercomDiscovery: ObservableObject {
                     if let rv = txt["role"], !rv.isEmpty { role = rv.lowercased() }
                     if let ipStr = txt["iport"], let p = UInt16(ipStr), p > 0 { txtIport = p }
                     if let tpStr = txt["tport"], let p = UInt16(tpStr), p > 0 { txtTport = p }
+                    // LanVid Monitor advertises its tally/intercom port as `tally=` instead of `tport=`.
+                    if txtTport == nil, let tStr = txt["tally"], let p = UInt16(tStr), p > 0 { txtTport = p }
                 }
                 if role == "audio" || role == "camera" || role == "duo" { continue }
                 let desiredPort: UInt16 = (role == "intercom")
