@@ -145,6 +145,45 @@ void lvi_set_all_call(LviHandle* handle, int enabled) {
 void lvi_set_partyline_talk(LviHandle* handle, int group, int enabled) {
     if (handle) handle->engine.set_partyline_talk(LviPartylineGroup(group), enabled != 0);
 }
+int lvi_list_groups(LviHandle* handle, LviGroupInfo* out_groups, int max_count) {
+    if (!handle) return 0;
+    const auto list = handle->engine.list_groups();
+    if (out_groups && max_count > 0) {
+        const int n = std::min<int>(int(list.size()), max_count);
+        for (int i = 0; i < n; ++i) out_groups[i] = list[size_t(i)];
+        return n;
+    }
+    return int(list.size());
+}
+int lvi_create_group(LviHandle* handle, const char* name, uint8_t color_idx,
+                     int partyline_enabled) {
+    if (!handle) return LVI_ERR_INVALID_ARG;
+    return handle->engine.create_group(name ? name : "", color_idx, partyline_enabled != 0);
+}
+int lvi_update_group(LviHandle* handle, uint8_t group_id, const char* name, uint8_t color_idx,
+                     int partyline_enabled) {
+    if (!handle) return LVI_ERR_INVALID_ARG;
+    return int(handle->engine.update_group(group_id, name ? name : "", color_idx,
+                                           partyline_enabled != 0));
+}
+int lvi_delete_group(LviHandle* handle, uint8_t group_id) {
+    if (!handle) return LVI_ERR_INVALID_ARG;
+    return int(handle->engine.delete_group(group_id));
+}
+int lvi_set_group_talk(LviHandle* handle, uint8_t group_id, int enabled) {
+    if (!handle) return LVI_ERR_INVALID_ARG;
+    return int(handle->engine.set_group_talk(group_id, enabled != 0));
+}
+void lvi_set_allow_client_group_switch(LviHandle* handle, int allow) {
+    if (handle) handle->engine.set_allow_client_group_switch(allow != 0);
+}
+void lvi_set_voice_profile(LviHandle* handle, int bitrate_kbps, int frame_ms, int inband_fec,
+                           int dtx, int speech_clarity_boost) {
+    if (handle) {
+        handle->engine.set_voice_profile(bitrate_kbps, frame_ms, inband_fec != 0, dtx != 0,
+                                         speech_clarity_boost != 0);
+    }
+}
 int lvi_set_channel_talk(LviHandle* handle, uint32_t slot, int talk_latched) {
     if (!handle) return LVI_ERR_INVALID_ARG;
     return int(handle->engine.set_channel_talk(slot, talk_latched != 0));
@@ -159,7 +198,7 @@ int lvi_set_channel_listen(LviHandle* handle, uint32_t slot, int listen) {
 }
 int lvi_set_channel_group(LviHandle* handle, uint32_t slot, int group) {
     if (!handle) return LVI_ERR_INVALID_ARG;
-    return int(handle->engine.set_channel_group(slot, LviPartylineGroup(group)));
+    return int(handle->engine.set_channel_group(slot, group));
 }
 int lvi_set_channel_label(LviHandle* handle, uint32_t slot, const char* label) {
     if (!handle) return LVI_ERR_INVALID_ARG;
@@ -181,6 +220,10 @@ int lvi_sync_channel_badge(LviHandle* handle, uint32_t slot) {
 
 void lvi_beltpack_update_telemetry(LviHandle* handle, uint8_t battery_pct, int8_t temp_c) {
     if (handle) handle->engine.beltpack_update_telemetry(battery_pct, temp_c);
+}
+int lvi_beltpack_join_group(LviHandle* handle, uint8_t group_id) {
+    if (!handle) return LVI_ERR_INVALID_ARG;
+    return int(handle->engine.beltpack_join_group(group_id));
 }
 
 int lvi_inject_mic_pcm(LviHandle* handle, const float* samples, int frames) {

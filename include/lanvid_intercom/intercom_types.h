@@ -12,6 +12,7 @@ extern "C" {
 #define LVI_VERSION_STRING "3.1.0"
 
 #define LVI_MAX_CHANNELS 16
+#define LVI_MAX_GROUPS 8
 
 typedef enum LviErrorCode {
     LVI_OK = 0,
@@ -51,6 +52,18 @@ typedef enum LviPartylineGroup {
     LVI_GROUP_B = 2,
 } LviPartylineGroup;
 
+typedef struct LviGroupInfo {
+    uint8_t id;                /* 1..LVI_MAX_GROUPS (0 = unused) */
+    uint8_t color_idx;         /* 0..7 Studio accent palette index */
+    uint8_t partyline_enabled; /* 1 = members in this group hear each other (Mix-Minus, zero self-echo) */
+    uint8_t isolated;          /* 1 = strictly acoustically isolated from all other groups */
+    uint8_t talk_active;       /* 1 = Director is currently talking to this group */
+    uint8_t member_count;      /* Channels assigned to this group */
+    uint8_t speaking_count;    /* Online channels in this group currently speaking */
+    uint8_t reserved;
+    char name[24];             /* UTF-8 group name (e.g. "Камери", "Світло", "Звук") */
+} LviGroupInfo;
+
 typedef enum LviEventType {
     LVI_EVENT_STATE_CHANGED = 1,
     LVI_EVENT_CHANNEL_CONNECTED = 2,
@@ -58,6 +71,7 @@ typedef enum LviEventType {
     LVI_EVENT_TALLY_CHANGED = 4,
     LVI_EVENT_AUDIO_CHANGED = 5,
     LVI_EVENT_ERROR = 6,
+    LVI_EVENT_GROUPS_CHANGED = 7,
 } LviEventType;
 
 typedef enum LviNetIfaceType {
@@ -113,9 +127,19 @@ typedef struct LviConfig {
     int32_t cameras_nr_enabled;          /* 1 = Global default RX NR for all cameras */
     float cameras_nr_intensity;          /* 0.0..1.0 (0%..100%, default 0.50) */
 
-    /* Per-channel labels, partyline groups, and independent noise suppressor (1..16) */
+    /* Ultra-low-bandwidth, high-intelligibility speech codec & isolated groups */
+    int32_t voice_bitrate_kbps;          /* 8..64 kbps Opus VOIP (default 16) */
+    int32_t voice_frame_ms;              /* 10 or 20 ms (default 20) */
+    int32_t voice_inband_fec;            /* 1 = Opus In-Band FEC enabled (default 1) */
+    int32_t voice_dtx;                   /* 1 = Opus DTX silence suppression (default 1) */
+    int32_t speech_clarity_boost;        /* 1 = 160 Hz HPF + 2.8 kHz speech presence EQ (default 1) */
+    int32_t allow_client_group_switch;   /* 1 = phones & beltpacks may switch isolated groups */
+    int32_t group_count;                 /* 0..LVI_MAX_GROUPS active isolated groups */
+    LviGroupInfo groups[LVI_MAX_GROUPS]; /* Dynamic isolated group definitions */
+
+    /* Per-channel labels, isolated group ID (0=none, 1..8), and independent noise suppressor */
     char slot_labels[LVI_MAX_CHANNELS][32];
-    int32_t slot_groups[LVI_MAX_CHANNELS];          /* LviPartylineGroup */
+    int32_t slot_groups[LVI_MAX_CHANNELS];          /* 0 = none/director-only, 1..8 = isolated group ID */
     int32_t slot_nr_enabled[LVI_MAX_CHANNELS];      /* 0/1 effective per-camera NR enable */
     float slot_nr_intensity[LVI_MAX_CHANNELS];      /* 0.0..1.0 effective per-camera NR intensity */
     int32_t slot_nr_custom[LVI_MAX_CHANNELS];       /* 0 = linked to global cameras NR, 1 = custom override */
@@ -176,16 +200,25 @@ typedef struct LviTelemetry {
     float tx_peak_dbfs;
     float rx_peak_dbfs;
 
-    /* Beltpack tally feedback from studio */
+    /* Beltpack tally & isolated group feedback from studio */
     uint8_t beltpack_tally;      /* LviTallyState */
     uint8_t beltpack_rec_trigger;
     uint32_t beltpack_tally_rev;
     char beltpack_assigned_label[32];
+    uint8_t beltpack_group_id;             /* 0 = ungrouped/director-only, 1..8 = isolated group */
+    uint8_t beltpack_allow_group_switch;   /* 1 = Director allows mobile/beltpack switching */
+    uint8_t beltpack_group_partyline;      /* 1 = current group has in-group partyline */
+    uint8_t beltpack_group_count;          /* Available isolated groups synced from Director */
+    char beltpack_group_name[24];
 
-    /* Network & audio counters */
+    /* Network, voice codec & audio counters */
     uint64_t tx_packets;
     uint64_t rx_packets;
     uint64_t duplicates_dropped;
+    uint64_t fec_recovered;
+    uint64_t plc_concealed;
+    int32_t voice_bitrate_kbps;
+    int32_t voice_frame_ms;
     double tx_kbps;
     double rx_kbps;
     uint8_t audio_input_active;

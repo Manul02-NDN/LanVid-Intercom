@@ -52,9 +52,19 @@ LVI_API int lvi_set_audio_devices(LviHandle* handle, const char* mic_device_id,
 LVI_API void lvi_set_wifi_redundancy(LviHandle* handle, int enabled, uint32_t stagger_us);
 LVI_API void lvi_set_exclusive_pgm_tally(LviHandle* handle, int enabled);
 
-/* ---- Director Routing, Partyline & Tally ---- */
+/* ---- Director Routing, Isolated Groups & Tally ---- */
 LVI_API void lvi_set_all_call(LviHandle* handle, int enabled);
 LVI_API void lvi_set_partyline_talk(LviHandle* handle, int group, int enabled);
+LVI_API int lvi_list_groups(LviHandle* handle, LviGroupInfo* out_groups, int max_count);
+LVI_API int lvi_create_group(LviHandle* handle, const char* name, uint8_t color_idx,
+                             int partyline_enabled);
+LVI_API int lvi_update_group(LviHandle* handle, uint8_t group_id, const char* name,
+                             uint8_t color_idx, int partyline_enabled);
+LVI_API int lvi_delete_group(LviHandle* handle, uint8_t group_id);
+LVI_API int lvi_set_group_talk(LviHandle* handle, uint8_t group_id, int enabled);
+LVI_API void lvi_set_allow_client_group_switch(LviHandle* handle, int allow);
+LVI_API void lvi_set_voice_profile(LviHandle* handle, int bitrate_kbps, int frame_ms,
+                                   int inband_fec, int dtx, int speech_clarity_boost);
 LVI_API int lvi_set_channel_talk(LviHandle* handle, uint32_t slot, int talk_latched);
 LVI_API int lvi_set_channel_momentary_talk(LviHandle* handle, uint32_t slot, int held);
 LVI_API int lvi_set_channel_listen(LviHandle* handle, uint32_t slot, int listen);
@@ -66,8 +76,9 @@ LVI_API int lvi_set_channel_nr(LviHandle* handle, uint32_t slot, int enabled, fl
                                int is_custom);
 LVI_API int lvi_sync_channel_badge(LviHandle* handle, uint32_t slot);
 
-/* ---- Beltpack Telemetry ---- */
+/* ---- Beltpack Telemetry & Group Join ---- */
 LVI_API void lvi_beltpack_update_telemetry(LviHandle* handle, uint8_t battery_pct, int8_t temp_c);
+LVI_API int lvi_beltpack_join_group(LviHandle* handle, uint8_t group_id);
 
 /* ---- Headless / Test PCM Injection & Pull (48 kHz mono float32) ---- */
 LVI_API int lvi_inject_mic_pcm(LviHandle* handle, const float* samples, int frames);

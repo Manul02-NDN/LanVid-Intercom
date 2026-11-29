@@ -15,15 +15,51 @@ constexpr int kChimeTotalSamples = kChimeTone1Samples + kChimeTone2Samples;
 constexpr int kGateHoldSamples = 9600;    // 200 ms hold
 }  // namespace
 
+VoiceDsp::VoiceDsp() noexcept {
+    // 160 Hz 2nd-order Butterworth High-Pass Filter @ 48 kHz (removes rumble/wind/hum)
+    {
+        const float w0 = kTwoPi * 160.0f / float(kSampleRate);
+        const float c = std::cos(w0);
+        const float s = std::sin(w0);
+        const float alpha = s / (2.0f * 0.70710678f);
+        const float a0 = 1.0f + alpha;
+        hpf_160_.b0 = ((1.0f + c) * 0.5f) / a0;
+        hpf_160_.b1 = -(1.0f + c) / a0;
+        hpf_160_.b2 = ((1.0f + c) * 0.5f) / a0;
+        hpf_160_.a1 = (-2.0f * c) / a0;
+        hpf_160_.a2 = (1.0f - alpha) / a0;
+    }
+    // 2.8 kHz Peaking Presence EQ (+3.0 dB, Q=1.2) for maximum broadcast speech intelligibility
+    {
+        const float w0 = kTwoPi * 2800.0f / float(kSampleRate);
+        const float c = std::cos(w0);
+        const float s = std::sin(w0);
+        const float A = std::pow(10.0f, 3.0f / 40.0f);
+        const float alpha = s / (2.0f * 1.2f);
+        const float a0 = 1.0f + alpha / A;
+        presence_2k8_.b0 = (1.0f + alpha * A) / a0;
+        presence_2k8_.b1 = (-2.0f * c) / a0;
+        presence_2k8_.b2 = (1.0f - alpha * A) / a0;
+        presence_2k8_.a1 = (-2.0f * c) / a0;
+        presence_2k8_.a2 = (1.0f - alpha / A) / a0;
+    }
+}
+
 void VoiceDsp::reset() noexcept {
     env_ = 0.0f;
     gate_gain_ = 0.0f;
     hold_samples_ = 0;
     chime_pos_ = 0;
     chime_phase_ = 0.0f;
+    hpf_160_.reset();
+    presence_2k8_.reset();
     gate_open_.store(false, std::memory_order_relaxed);
     chime_remaining_.store(0, std::memory_order_relaxed);
     mic_ns_.reset();
+}
+
+void VoiceDsp::set_speech_clarity(bool enabled) noexcept {
+    speech_clarity_.store(enabled, std::memory_order_relaxed);
 }
 
 void VoiceDsp::set_mic_gain(float gain) noexcept {
@@ -76,10 +112,15 @@ float VoiceDsp::process_mic(float* samples, int frames, bool& out_gate_open,
     }
     const bool chime_now = (rem > 0);
 
-    // Stage 1: Mic input gain + real-time STFT Spectral Noise Suppressor (before Gate & Chime)
-    if (gain != 1.0f) {
+    // Stage 1: Mic input gain + Broadcast Speech Clarity (160 Hz HPF + 2.8 kHz presence) + STFT NR
+    const bool use_clarity = speech_clarity_.load(std::memory_order_relaxed);
+    if (gain != 1.0f || use_clarity) {
         for (int i = 0; i < frames; ++i) {
-            samples[i] *= gain;
+            float v = samples[i] * gain;
+            if (use_clarity) {
+                v = presence_2k8_.process(hpf_160_.process(v));
+            }
+            samples[i] = v;
         }
     }
     mic_ns_.process(samples, frames);

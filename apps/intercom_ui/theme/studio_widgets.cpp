@@ -494,7 +494,11 @@ void studio_intercom_chart_card(const char* id, float width, float height,
     }
 
     if (fonts.small) ImGui::PushFont(fonts.small);
-    char c_wifi[64], c_duck[64], c_nr[64], c_pkts[64];
+    char c_codec[72], c_wifi[64], c_duck[64], c_nr[64], c_pkts[64];
+    std::snprintf(c_codec, sizeof(c_codec), "Opus %d kbps · %d ms%s%s",
+                  cfg.voice_bitrate_kbps > 0 ? cfg.voice_bitrate_kbps : 16,
+                  cfg.voice_frame_ms > 0 ? cfg.voice_frame_ms : 20,
+                  cfg.voice_inband_fec ? " · FEC" : "", cfg.voice_dtx ? "/DTX" : "");
     std::snprintf(c_wifi, sizeof(c_wifi), "%s: %s (%u us)", tr(lang, Str::ChipWifiRed),
                   tel.wifi_redundancy ? tr(lang, Str::ChipOn) : tr(lang, Str::ChipOff),
                   unsigned(cfg.wifi_stagger_us));
@@ -515,7 +519,7 @@ void studio_intercom_chart_card(const char* id, float width, float height,
                   static_cast<unsigned long long>(tel.tx_packets),
                   static_cast<unsigned long long>(tel.rx_packets));
 
-    const char* chips[5] = {tr(lang, Str::ChipCodec), c_wifi, c_nr, c_duck, c_pkts};
+    const char* chips[5] = {c_codec, c_wifi, c_nr, c_duck, c_pkts};
     float cx = p0.x + pad;
     const float cy = p1.y - 34.0f;
     for (int i = 0; i < 5; ++i) {

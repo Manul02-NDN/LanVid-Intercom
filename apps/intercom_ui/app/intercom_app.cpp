@@ -253,9 +253,10 @@ void IntercomApp::refresh_backend_state(uint64_t now_ms) {
         (void)ev;
     }
 
-    // Live audio meters & channel states updated smoothly every frame (lock-free / lightweight)
+    // Live audio meters, isolated groups & channel states updated smoothly every frame
     state_.telemetry = engine_.telemetry();
     state_.channels = engine_.list_channels();
+    state_.groups = engine_.list_groups();
 
     // Sample 60s history chart at 4 Hz (250 ms)
     if (now_ms >= state_.last_sample_ms + 250ull || state_.last_sample_ms == 0) {
@@ -368,8 +369,40 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         icbs.on_ptt_changed = [&](bool h) { engine_.set_ptt(h); };
         icbs.on_latch_changed = [&](bool on) { engine_.set_latch(on); };
         icbs.on_all_call_changed = [&](bool on) { engine_.set_all_call(on); };
-        icbs.on_group_talk_changed = [&](LviPartylineGroup g, bool on) {
-            engine_.set_partyline_talk(g, on);
+        icbs.on_group_talk_changed = [&](uint8_t gid, bool on) {
+            engine_.set_group_talk(gid, on);
+        };
+        icbs.on_create_group = [&](const std::string& name, uint8_t color_idx, bool pl) {
+            if (engine_.create_group(name, color_idx, pl) > 0) {
+                state_.config = engine_.config();
+                state_.groups = engine_.list_groups();
+                if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+                state_.show_toast(tr(state_.lang, Str::ToastGroupCreated), now_ms);
+            }
+        };
+        icbs.on_update_group = [&](uint8_t gid, const std::string& name, uint8_t color_idx,
+                                   bool pl) {
+            engine_.update_group(gid, name, color_idx, pl);
+            state_.config = engine_.config();
+            state_.groups = engine_.list_groups();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        icbs.on_delete_group = [&](uint8_t gid) {
+            if (engine_.delete_group(gid) == LVI_OK) {
+                if (state_.group_filter_id == int(gid)) state_.group_filter_id = 0;
+                state_.config = engine_.config();
+                state_.groups = engine_.list_groups();
+                if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+                state_.show_toast(tr(state_.lang, Str::ToastGroupDeleted), now_ms);
+            }
+        };
+        icbs.on_allow_client_group_switch_changed = [&](bool allow) {
+            engine_.set_allow_client_group_switch(allow);
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        icbs.on_beltpack_join_group = [&](uint8_t gid) {
+            engine_.beltpack_join_group(gid);
         };
         icbs.on_trigger_chime = [&]() {
             if (state_.config.chime_enabled) {
@@ -433,9 +466,10 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         icbs.on_channel_listen_changed = [&](uint32_t slot, bool on) {
             engine_.set_channel_listen(slot, on);
         };
-        icbs.on_channel_group_changed = [&](uint32_t slot, LviPartylineGroup g) {
-            engine_.set_channel_group(slot, g);
+        icbs.on_channel_group_changed = [&](uint32_t slot, int gid) {
+            engine_.set_channel_group(slot, gid);
             state_.config = engine_.config();
+            state_.groups = engine_.list_groups();
             if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
         };
         icbs.on_channel_rename = [&](uint32_t slot, const std::string& nm) {
@@ -573,6 +607,16 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         mcbs.on_exclusive_pgm_changed = [&](bool ex) {
             state_.config.exclusive_pgm_tally = ex ? 1 : 0;
             engine_.set_exclusive_pgm_tally(ex);
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        mcbs.on_voice_profile_changed = [&](int br, int fm, bool fec, bool dtx, bool clar) {
+            engine_.set_voice_profile(br, fm, fec, dtx, clar);
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        mcbs.on_allow_client_group_switch_changed = [&](bool allow) {
+            engine_.set_allow_client_group_switch(allow);
+            state_.config = engine_.config();
             if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
         };
         mcbs.on_restart_with_config = [&](const LviConfig& next) {

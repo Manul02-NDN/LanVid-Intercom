@@ -62,6 +62,7 @@ struct AppState {
     UiLang lang = UiLang::Uk;
     ActiveTab tab = ActiveTab::Intercom;
     GroupFilter group_filter = GroupFilter::All;
+    int group_filter_id = 0;  // 0 = All, -1 = OnlineOnly, 1..8 = specific isolated group ID
     float ui_scale = 1.0f;
     bool auto_save_config = true;
 
@@ -69,6 +70,7 @@ struct AppState {
     LviConfig config{};
     LviTelemetry telemetry{};
     std::vector<LviChannelInfo> channels;
+    std::vector<LviGroupInfo> groups;
     std::vector<LviNetInterface> nics;
     std::vector<LviAudioDevice> audio_devices;
     std::vector<LviDiscoveredDesk> discovered_desks;
@@ -97,6 +99,10 @@ struct AppState {
     // Modals & scrolling
     bool show_qr_modal = false;
     bool show_manual_connect_modal = false;
+    bool show_groups_modal = false;
+    char new_group_name[24]{};
+    int new_group_color = 0;
+    bool new_group_partyline = true;
     float pending_monitoring_scroll_y = -1.0f;
 
     // Direct-talk hold tracking (click = latch toggle, hold >= 220 ms = momentary PTT)

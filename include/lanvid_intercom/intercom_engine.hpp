@@ -97,6 +97,32 @@ public:
     void set_partyline_talk(LviPartylineGroup group, bool enabled) {
         lvi_set_partyline_talk(handle_, int(group), enabled ? 1 : 0);
     }
+    std::vector<LviGroupInfo> list_groups() const {
+        std::vector<LviGroupInfo> out(LVI_MAX_GROUPS);
+        const int n = lvi_list_groups(handle_, out.data(), int(out.size()));
+        out.resize(size_t(n > 0 ? n : 0));
+        return out;
+    }
+    int create_group(const std::string& name, uint8_t color_idx, bool partyline_enabled = true) {
+        return lvi_create_group(handle_, name.c_str(), color_idx, partyline_enabled ? 1 : 0);
+    }
+    int update_group(uint8_t group_id, const std::string& name, uint8_t color_idx,
+                     bool partyline_enabled) {
+        return lvi_update_group(handle_, group_id, name.c_str(), color_idx,
+                                partyline_enabled ? 1 : 0);
+    }
+    int delete_group(uint8_t group_id) { return lvi_delete_group(handle_, group_id); }
+    int set_group_talk(uint8_t group_id, bool enabled) {
+        return lvi_set_group_talk(handle_, group_id, enabled ? 1 : 0);
+    }
+    void set_allow_client_group_switch(bool allow) {
+        lvi_set_allow_client_group_switch(handle_, allow ? 1 : 0);
+    }
+    void set_voice_profile(int bitrate_kbps, int frame_ms, bool inband_fec, bool dtx,
+                           bool speech_clarity_boost) {
+        lvi_set_voice_profile(handle_, bitrate_kbps, frame_ms, inband_fec ? 1 : 0, dtx ? 1 : 0,
+                              speech_clarity_boost ? 1 : 0);
+    }
     int set_channel_talk(uint32_t slot, bool talk) {
         return lvi_set_channel_talk(handle_, slot, talk ? 1 : 0);
     }
@@ -105,6 +131,9 @@ public:
     }
     int set_channel_listen(uint32_t slot, bool listen) {
         return lvi_set_channel_listen(handle_, slot, listen ? 1 : 0);
+    }
+    int set_channel_group(uint32_t slot, int group_id) {
+        return lvi_set_channel_group(handle_, slot, group_id);
     }
     int set_channel_group(uint32_t slot, LviPartylineGroup group) {
         return lvi_set_channel_group(handle_, slot, int(group));
@@ -122,6 +151,9 @@ public:
 
     void beltpack_update_telemetry(uint8_t battery_pct, int8_t temp_c) {
         lvi_beltpack_update_telemetry(handle_, battery_pct, temp_c);
+    }
+    int beltpack_join_group(uint8_t group_id) {
+        return lvi_beltpack_join_group(handle_, group_id);
     }
 
     int inject_mic_pcm(const float* samples, int frames) {

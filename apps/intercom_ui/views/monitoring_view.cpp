@@ -116,17 +116,20 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
                         : 1.0f,
                     pal.accent_green, pal, fonts);
 
-    // KPI 3: Wi-Fi 1+1 Reliability (clickable pill toggles Wi-Fi redundancy!)
+    // KPI 3: Wi-Fi 1+1 + FEC/PLC Reliability (clickable pill toggles Wi-Fi redundancy!)
     ImGui::SameLine(0.0f, kpi_gap);
     char v_dup[32], sub_dup[96];
-    std::snprintf(v_dup, sizeof(v_dup), "%llu", static_cast<unsigned long long>(tel.duplicates_dropped));
+    std::snprintf(v_dup, sizeof(v_dup), "%llu",
+                  static_cast<unsigned long long>(tel.fec_recovered + tel.duplicates_dropped));
     std::snprintf(sub_dup, sizeof(sub_dup),
-                  state.lang == UiLang::Uk ? "Зсув: %u мкс · Дублікатів прибрано"
-                                           : "Stagger: %u us · Duplicates deduped",
-                  unsigned(state.config.wifi_stagger_us));
+                  state.lang == UiLang::Uk ? "FEC %llu · PLC %llu · Дубл %llu"
+                                           : "FEC %llu · PLC %llu · Dup %llu",
+                  static_cast<unsigned long long>(tel.fec_recovered),
+                  static_cast<unsigned long long>(tel.plc_concealed),
+                  static_cast<unsigned long long>(tel.duplicates_dropped));
     bool wifi_pill_clicked = false;
     studio_kpi_card("##kpi_wifi", kpi_w, kpi_h, tr(state.lang, Str::KpiReliability),
-                    tel.wifi_redundancy ? "1+1 ON" : "1+1 OFF", v_dup, "dup", sub_dup,
+                    tel.wifi_redundancy ? "1+1 ON" : "1+1 OFF", v_dup, "rec", sub_dup,
                     tel.wifi_redundancy ? 0.92f : 0.35f,
                     tel.wifi_redundancy ? pal.accent_purple : pal.accent_amber, pal, fonts, true,
                     &wifi_pill_clicked, tel.wifi_redundancy != 0);
@@ -137,15 +140,17 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
     // KPI 4: Audio Engine & Uptime
     ImGui::SameLine(0.0f, kpi_gap);
     char v_aud[32], b_io[32], sub_aud[96];
-    std::snprintf(v_aud, sizeof(v_aud), "48");
+    std::snprintf(v_aud, sizeof(v_aud), "%d",
+                  state.config.voice_bitrate_kbps > 0 ? state.config.voice_bitrate_kbps : 16);
     std::snprintf(b_io, sizeof(b_io), "%s/%s", tel.audio_input_active ? "MIC" : "--",
                   tel.audio_output_active ? "IFB" : "--");
     const uint64_t up_s = tel.uptime_ms / 1000ull;
-    std::snprintf(sub_aud, sizeof(sub_aud), "10 ms Opus · %02llu:%02llu",
+    std::snprintf(sub_aud, sizeof(sub_aud), "%d ms Opus · %02llu:%02llu",
+                  state.config.voice_frame_ms > 0 ? state.config.voice_frame_ms : 20,
                   static_cast<unsigned long long>(up_s / 60ull),
                   static_cast<unsigned long long>(up_s % 60ull));
     studio_kpi_card("##kpi_audio", kpi_w, kpi_h, tr(state.lang, Str::KpiAudioEngine), b_io, v_aud,
-                    "kHz", sub_aud, (tel.audio_output_active || tel.audio_input_active) ? 0.90f : 0.25f,
+                    "kbps", sub_aud, (tel.audio_output_active || tel.audio_input_active) ? 0.90f : 0.25f,
                     (tel.audio_output_active || tel.audio_input_active) ? pal.accent_green
                                                                         : pal.accent_amber,
                     pal, fonts);
@@ -474,6 +479,86 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
                            state.auto_save_config)) {
                 state.auto_save_config = !state.auto_save_config;
                 if (state.auto_save_config && cbs.on_save_config) cbs.on_save_config();
+            }
+            if (toggle_row("##tog_allow_grp_sw", tr(state.lang, Str::ToggleAllowClientGroupSwitch),
+                           state.config.allow_client_group_switch != 0)) {
+                if (cbs.on_allow_client_group_switch_changed) {
+                    cbs.on_allow_client_group_switch_changed(
+                        state.config.allow_client_group_switch == 0);
+                }
+            }
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+
+        // 4. Ultra-Low-Bandwidth High-Intelligibility Speech Codec Profile
+        {
+            ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::SectionVoiceCodec));
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+            const int cur_br =
+                state.config.voice_bitrate_kbps > 0 ? state.config.voice_bitrate_kbps : 16;
+            const int cur_fm = (state.config.voice_frame_ms == 10) ? 10 : 20;
+            const bool cur_fec = (state.config.voice_inband_fec != 0);
+            const bool cur_dtx = (state.config.voice_dtx != 0);
+            const bool cur_clar = (state.config.speech_clarity_boost != 0);
+
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelVoiceBitrate));
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 3.0f));
+            if (studio_preset_chip("##br_12", "12 kbps", cur_br == 12, pal, fonts)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(12, cur_fm, cur_fec, cur_dtx, cur_clar);
+                }
+            }
+            ImGui::SameLine(0.0f, 6.0f);
+            if (studio_preset_chip("##br_16", "16 kbps (Rec)", cur_br == 16, pal, fonts)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(16, cur_fm, cur_fec, cur_dtx, cur_clar);
+                }
+            }
+            ImGui::SameLine(0.0f, 6.0f);
+            if (studio_preset_chip("##br_24", "24 kbps", cur_br == 24, pal, fonts)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(24, cur_fm, cur_fec, cur_dtx, cur_clar);
+                }
+            }
+
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelVoiceFrame));
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 3.0f));
+            if (studio_preset_chip("##fm_20", "20 ms (FEC · Low Wi-Fi)", cur_fm == 20, pal, fonts)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(cur_br, 20, cur_fec, cur_dtx, cur_clar);
+                }
+            }
+            ImGui::SameLine(0.0f, 6.0f);
+            if (studio_preset_chip("##fm_10", "10 ms (Ultra-Low Lat)", cur_fm == 10, pal, fonts)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(cur_br, 10, cur_fec, cur_dtx, cur_clar);
+                }
+            }
+
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+            if (toggle_row("##tog_vfec", tr(state.lang, Str::ToggleVoiceFec), cur_fec)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(cur_br, cur_fm, !cur_fec, cur_dtx, cur_clar);
+                }
+            }
+            if (toggle_row("##tog_vdtx", tr(state.lang, Str::ToggleVoiceDtx), cur_dtx)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(cur_br, cur_fm, cur_fec, !cur_dtx, cur_clar);
+                }
+            }
+            if (toggle_row("##tog_vclar", tr(state.lang, Str::ToggleSpeechClarity), cur_clar)) {
+                if (cbs.on_voice_profile_changed) {
+                    cbs.on_voice_profile_changed(cur_br, cur_fm, cur_fec, cur_dtx, !cur_clar);
+                }
             }
         }
     }

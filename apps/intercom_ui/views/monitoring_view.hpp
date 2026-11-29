@@ -24,6 +24,8 @@ struct MonitoringViewCallbacks {
     std::function<void(const std::string&, const std::string&)> on_audio_devices_changed;
     std::function<void(bool, uint32_t)> on_wifi_redundancy_changed;
     std::function<void(bool)> on_exclusive_pgm_changed;
+    std::function<void(int, int, bool, bool, bool)> on_voice_profile_changed;
+    std::function<void(bool)> on_allow_client_group_switch_changed;
     std::function<void(const LviConfig&)> on_restart_with_config;
     std::function<void()> on_save_config;
 };

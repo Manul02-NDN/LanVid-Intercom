@@ -16,11 +16,17 @@ class VoiceDsp {
 public:
     static constexpr int kSampleRate = 48000;
 
+    VoiceDsp() noexcept;
+
     void reset() noexcept;
 
     void set_mic_gain(float gain) noexcept;
     void set_noise_gate(bool enabled, float threshold_db) noexcept;
     void set_noise_suppressor(bool enabled, float intensity) noexcept;
+    void set_speech_clarity(bool enabled) noexcept;
+    bool speech_clarity_enabled() const noexcept {
+        return speech_clarity_.load(std::memory_order_relaxed);
+    }
     bool noise_suppressor_enabled() const noexcept { return mic_ns_.enabled(); }
     float noise_suppressor_intensity() const noexcept { return mic_ns_.intensity(); }
     float nr_reduction_db() const noexcept { return mic_ns_.reduction_db(); }
@@ -42,8 +48,22 @@ public:
                                    float& cur_gain) noexcept;
 
 private:
+    struct Biquad {
+        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f;
+        float a1 = 0.0f, a2 = 0.0f;
+        float z1 = 0.0f, z2 = 0.0f;
+        float process(float x) noexcept {
+            const float y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+        void reset() noexcept { z1 = z2 = 0.0f; }
+    };
+
     std::atomic<float> mic_gain_{1.0f};
     std::atomic<bool> gate_enabled_{true};
+    std::atomic<bool> speech_clarity_{true};
     std::atomic<float> gate_open_lin_{0.00631f};   // -44 dBFS
     std::atomic<float> gate_close_lin_{0.00316f};  // -50 dBFS (6 dB hysteresis)
     std::atomic<bool> gate_open_{false};
@@ -54,6 +74,8 @@ private:
     int hold_samples_ = 0;
     int chime_pos_ = 0;
     float chime_phase_ = 0.0f;
+    Biquad hpf_160_;
+    Biquad presence_2k8_;
     SpectralNoiseSuppressor mic_ns_;
 };
 

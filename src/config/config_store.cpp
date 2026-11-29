@@ -206,9 +206,22 @@ std::string ConfigStore::serialize_json(const LviConfig& cfg) {
         nr_cust_s << (cfg.slot_nr_custom[i] ? 1 : 0);
     }
 
+    std::ostringstream iso_groups_s;
+    const int gcnt = std::clamp(cfg.group_count, 0, LVI_MAX_GROUPS);
+    for (int i = 0; i < gcnt; ++i) {
+        const auto& g = cfg.groups[i];
+        if (g.id < 1 || g.id > LVI_MAX_GROUPS) continue;
+        if (iso_groups_s.tellp() > 0) iso_groups_s << '|';
+        std::string nm = g.name;
+        std::replace(nm.begin(), nm.end(), '|', '/');
+        std::replace(nm.begin(), nm.end(), '~', '-');
+        iso_groups_s << int(g.id) << '~' << int(g.color_idx % 8u) << '~'
+                     << (g.partyline_enabled ? 1 : 0) << '~' << nm;
+    }
+
     std::ostringstream os;
     os << "{\n";
-    os << "  \"schema_version\": 1,\n";
+    os << "  \"schema_version\": 2,\n";
     os << "  \"role\": " << cfg.role << ",\n";
     os << "  \"desk_name\": \"" << json_escape(cfg.desk_name) << "\",\n";
     os << "  \"bind_ip\": \"" << json_escape(cfg.bind_ip) << "\",\n";
@@ -241,6 +254,14 @@ std::string ConfigStore::serialize_json(const LviConfig& cfg) {
     os << "  \"director_nr_intensity\": " << cfg.director_nr_intensity << ",\n";
     os << "  \"cameras_nr_enabled\": " << (cfg.cameras_nr_enabled ? "true" : "false") << ",\n";
     os << "  \"cameras_nr_intensity\": " << cfg.cameras_nr_intensity << ",\n";
+    os << "  \"voice_bitrate_kbps\": " << cfg.voice_bitrate_kbps << ",\n";
+    os << "  \"voice_frame_ms\": " << cfg.voice_frame_ms << ",\n";
+    os << "  \"voice_inband_fec\": " << (cfg.voice_inband_fec ? "true" : "false") << ",\n";
+    os << "  \"voice_dtx\": " << (cfg.voice_dtx ? "true" : "false") << ",\n";
+    os << "  \"speech_clarity_boost\": " << (cfg.speech_clarity_boost ? "true" : "false") << ",\n";
+    os << "  \"allow_client_group_switch\": " << (cfg.allow_client_group_switch ? "true" : "false")
+       << ",\n";
+    os << "  \"isolated_groups\": \"" << json_escape(iso_groups_s.str()) << "\",\n";
     os << "  \"slot_labels\": \"" << json_escape(labels_s.str()) << "\",\n";
     os << "  \"slot_groups\": \"" << json_escape(groups_s.str()) << "\",\n";
     os << "  \"slot_nr_enabled\": \"" << json_escape(nr_en_s.str()) << "\",\n";
@@ -329,6 +350,43 @@ bool ConfigStore::deserialize_json(const std::string& json, LviConfig& out_cfg) 
     out_cfg.director_nr_intensity = std::clamp(out_cfg.director_nr_intensity, 0.0f, 1.0f);
     out_cfg.cameras_nr_intensity = std::clamp(out_cfg.cameras_nr_intensity, 0.0f, 1.0f);
 
+    get_int("voice_bitrate_kbps", out_cfg.voice_bitrate_kbps);
+    out_cfg.voice_bitrate_kbps =
+        std::clamp(out_cfg.voice_bitrate_kbps > 0 ? out_cfg.voice_bitrate_kbps : 16, 8, 64);
+    get_int("voice_frame_ms", out_cfg.voice_frame_ms);
+    out_cfg.voice_frame_ms = (out_cfg.voice_frame_ms == 10) ? 10 : 20;
+    get_bool("voice_inband_fec", out_cfg.voice_inband_fec);
+    get_bool("voice_dtx", out_cfg.voice_dtx);
+    get_bool("speech_clarity_boost", out_cfg.speech_clarity_boost);
+    get_bool("allow_client_group_switch", out_cfg.allow_client_group_switch);
+
+    if (auto it = kv.find("isolated_groups");
+        it != kv.end() && it->second.kind == JsonValue::Kind::String) {
+        out_cfg.group_count = 0;
+        std::memset(out_cfg.groups, 0, sizeof(out_cfg.groups));
+        if (!it->second.str.empty()) {
+            const auto entries = split_pipe(it->second.str);
+            for (const auto& entry : entries) {
+                if (out_cfg.group_count >= LVI_MAX_GROUPS) break;
+                const size_t t1 = entry.find('~');
+                if (t1 == std::string::npos) continue;
+                const size_t t2 = entry.find('~', t1 + 1);
+                if (t2 == std::string::npos) continue;
+                const size_t t3 = entry.find('~', t2 + 1);
+                if (t3 == std::string::npos) continue;
+                const int gid = std::atoi(entry.substr(0, t1).c_str());
+                if (gid < 1 || gid > LVI_MAX_GROUPS) continue;
+                auto& dst = out_cfg.groups[out_cfg.group_count++];
+                dst.id = uint8_t(gid);
+                dst.color_idx = uint8_t(std::clamp(std::atoi(entry.substr(t1 + 1, t2 - t1 - 1).c_str()), 0, 7));
+                dst.partyline_enabled =
+                    (std::atoi(entry.substr(t2 + 1, t3 - t2 - 1).c_str()) != 0) ? 1 : 0;
+                dst.isolated = 1;
+                detail::copy_cstr(dst.name, entry.substr(t3 + 1));
+            }
+        }
+    }
+
     if (auto it = kv.find("slot_labels"); it != kv.end() && it->second.kind == JsonValue::Kind::String) {
         const auto parts = split_pipe(it->second.str);
         for (size_t i = 0; i < parts.size() && i < LVI_MAX_CHANNELS; ++i) {
@@ -338,7 +396,7 @@ bool ConfigStore::deserialize_json(const std::string& json, LviConfig& out_cfg) 
     if (auto it = kv.find("slot_groups"); it != kv.end() && it->second.kind == JsonValue::Kind::String) {
         const auto parts = split_pipe(it->second.str);
         for (size_t i = 0; i < parts.size() && i < LVI_MAX_CHANNELS; ++i) {
-            out_cfg.slot_groups[i] = std::clamp(std::atoi(parts[i].c_str()), 0, 2);
+            out_cfg.slot_groups[i] = std::clamp(std::atoi(parts[i].c_str()), 0, LVI_MAX_GROUPS);
         }
     }
     if (auto it = kv.find("slot_nr_enabled");

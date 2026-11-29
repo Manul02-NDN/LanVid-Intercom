@@ -1,0 +1,430 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		058F948B47BD54A3635095B7 /* noise_suppressor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BDE083CEF86D9E0A91A6042C /* noise_suppressor.cpp */; };
+		096B81BCC5D1E8163AD472A3 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B15C6A5108B4C8593186CCD /* Network.framework */; };
+		0C5CFC2B0FBAD0BA949317E8 /* MobileAudioController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F584A0768BB119FB05A1B8 /* MobileAudioController.swift */; };
+		0E02BE6512FC9A7C0277EFC6 /* LanIntercomDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B95BC3ABFA135CA94D70E456 /* LanIntercomDiscovery.swift */; };
+		11D59D9C34E1189327149B74 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E6088FBEF36B2D3FB0BA55DA /* AVFoundation.framework */; };
+		234B536F4ACD3771B59C6090 /* LanVidCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5F0A770A5A523BB9998C723A /* LanVidCore.xcframework */; };
+		34089D26F9B50223C75BF25C /* MainIntercomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4862A4206ECD8536566E3EBD /* MainIntercomView.swift */; };
+		5A6A566DF0BFBB56829996D5 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FABB554C77F911F43EC32A37 /* AudioToolbox.framework */; };
+		6277FAD3EA95C39EF9C756D2 /* IntercomModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C166596C94D8419704109DA4 /* IntercomModels.swift */; };
+		6D34383F19698E80A758FE07 /* VideoToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6BB943D3B31C597991792A15 /* VideoToolbox.framework */; };
+		7A4C03F4A767EC93E09AF6E9 /* VoiceDspBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 32455D48C0A3E0DE33901F05 /* VoiceDspBridge.mm */; };
+		7C5F5E289B9DB7C9888DAA84 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C6CBD80D26F2B7A05E6F3655 /* CoreVideo.framework */; };
+		999741115F6C4C52D964132D /* ConnectDeskSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8431731542D602408BD8F2FC /* ConnectDeskSheet.swift */; };
+		AFB744CDC949863A692B429D /* IntercomClientEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CCE93A0C931C19C1631F83E /* IntercomClientEngine.swift */; };
+		BE9B6A14BFABF2AEFD23E156 /* LanVidIntercomApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B86C250D93D9AD96D1DE83 /* LanVidIntercomApp.swift */; };
+		BED014311E33B3AFEEA3FFC7 /* voice_dsp.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C94DC779342A448D4E9F294F /* voice_dsp.cpp */; };
+		C13CF028150B4302377D673E /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7598326D512484C0BF08DBA /* CoreMedia.framework */; };
+		F243735C2FC671981664CFD8 /* MobileSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E1DAA8116F96C2F9522105 /* MobileSettingsSheet.swift */; };
+		FB60289BC4BA36EF836993B3 /* StudioTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D978ED0374171DC01A40786E /* StudioTheme.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		07F584A0768BB119FB05A1B8 /* MobileAudioController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAudioController.swift; sourceTree = "<group>"; };
+		0B15C6A5108B4C8593186CCD /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
+		0CCE93A0C931C19C1631F83E /* IntercomClientEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntercomClientEngine.swift; sourceTree = "<group>"; };
+		0E37CB36F8A73F1EF77EF060 /* LanVidIntercom.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LanVidIntercom.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1421EF038DDD07009A4E8A57 /* BridgingHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BridgingHeader.h; sourceTree = "<group>"; };
+		32455D48C0A3E0DE33901F05 /* VoiceDspBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = VoiceDspBridge.mm; sourceTree = "<group>"; };
+		4862A4206ECD8536566E3EBD /* MainIntercomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainIntercomView.swift; sourceTree = "<group>"; };
+		5F0A770A5A523BB9998C723A /* LanVidCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = LanVidCore.xcframework; path = build/LanVidCore.xcframework; sourceTree = "<group>"; };
+		6BB943D3B31C597991792A15 /* VideoToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = VideoToolbox.framework; path = System/Library/Frameworks/VideoToolbox.framework; sourceTree = SDKROOT; };
+		8431731542D602408BD8F2FC /* ConnectDeskSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectDeskSheet.swift; sourceTree = "<group>"; };
+		92B86C250D93D9AD96D1DE83 /* LanVidIntercomApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanVidIntercomApp.swift; sourceTree = "<group>"; };
+		93E1DAA8116F96C2F9522105 /* MobileSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSettingsSheet.swift; sourceTree = "<group>"; };
+		A1A8DF1487DCA4A023F93069 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A7598326D512484C0BF08DBA /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
+		B95BC3ABFA135CA94D70E456 /* LanIntercomDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanIntercomDiscovery.swift; sourceTree = "<group>"; };
+		BDE083CEF86D9E0A91A6042C /* noise_suppressor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = noise_suppressor.cpp; path = ../../src/audio/noise_suppressor.cpp; sourceTree = "<group>"; };
+		C166596C94D8419704109DA4 /* IntercomModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntercomModels.swift; sourceTree = "<group>"; };
+		C6CBD80D26F2B7A05E6F3655 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
+		C94DC779342A448D4E9F294F /* voice_dsp.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = voice_dsp.cpp; path = ../../src/audio/voice_dsp.cpp; sourceTree = "<group>"; };
+		D978ED0374171DC01A40786E /* StudioTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioTheme.swift; sourceTree = "<group>"; };
+		E6088FBEF36B2D3FB0BA55DA /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		F962E366178B022294C349B6 /* VoiceDspBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VoiceDspBridge.h; sourceTree = "<group>"; };
+		FABB554C77F911F43EC32A37 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CCB5A5D2A3AFADDCACEE176A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				234B536F4ACD3771B59C6090 /* LanVidCore.xcframework in Frameworks */,
+				11D59D9C34E1189327149B74 /* AVFoundation.framework in Frameworks */,
+				5A6A566DF0BFBB56829996D5 /* AudioToolbox.framework in Frameworks */,
+				096B81BCC5D1E8163AD472A3 /* Network.framework in Frameworks */,
+				6D34383F19698E80A758FE07 /* VideoToolbox.framework in Frameworks */,
+				C13CF028150B4302377D673E /* CoreMedia.framework in Frameworks */,
+				7C5F5E289B9DB7C9888DAA84 /* CoreVideo.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		220FDBF341784058B08F8BFC /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				FABB554C77F911F43EC32A37 /* AudioToolbox.framework */,
+				E6088FBEF36B2D3FB0BA55DA /* AVFoundation.framework */,
+				A7598326D512484C0BF08DBA /* CoreMedia.framework */,
+				C6CBD80D26F2B7A05E6F3655 /* CoreVideo.framework */,
+				5F0A770A5A523BB9998C723A /* LanVidCore.xcframework */,
+				0B15C6A5108B4C8593186CCD /* Network.framework */,
+				6BB943D3B31C597991792A15 /* VideoToolbox.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		787AED6503D103D1F50B12A6 /* SharedAudioDSP */ = {
+			isa = PBXGroup;
+			children = (
+				BDE083CEF86D9E0A91A6042C /* noise_suppressor.cpp */,
+				C94DC779342A448D4E9F294F /* voice_dsp.cpp */,
+			);
+			name = SharedAudioDSP;
+			sourceTree = "<group>";
+		};
+		7BA4C8F1E51485B3A2EE2F72 /* LanVidIntercomIOS */ = {
+			isa = PBXGroup;
+			children = (
+				1421EF038DDD07009A4E8A57 /* BridgingHeader.h */,
+				A1A8DF1487DCA4A023F93069 /* Info.plist */,
+				0CCE93A0C931C19C1631F83E /* IntercomClientEngine.swift */,
+				C166596C94D8419704109DA4 /* IntercomModels.swift */,
+				B95BC3ABFA135CA94D70E456 /* LanIntercomDiscovery.swift */,
+				92B86C250D93D9AD96D1DE83 /* LanVidIntercomApp.swift */,
+				07F584A0768BB119FB05A1B8 /* MobileAudioController.swift */,
+				D978ED0374171DC01A40786E /* StudioTheme.swift */,
+				F962E366178B022294C349B6 /* VoiceDspBridge.h */,
+				32455D48C0A3E0DE33901F05 /* VoiceDspBridge.mm */,
+				ACD51B1C0480C0720F575DE2 /* Views */,
+			);
+			path = LanVidIntercomIOS;
+			sourceTree = "<group>";
+		};
+		82DF048E07FFCD7D5F1C0753 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0E37CB36F8A73F1EF77EF060 /* LanVidIntercom.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		ACD51B1C0480C0720F575DE2 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				8431731542D602408BD8F2FC /* ConnectDeskSheet.swift */,
+				4862A4206ECD8536566E3EBD /* MainIntercomView.swift */,
+				93E1DAA8116F96C2F9522105 /* MobileSettingsSheet.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		BA49DAA2FF2800BDCA91ADC0 = {
+			isa = PBXGroup;
+			children = (
+				7BA4C8F1E51485B3A2EE2F72 /* LanVidIntercomIOS */,
+				787AED6503D103D1F50B12A6 /* SharedAudioDSP */,
+				220FDBF341784058B08F8BFC /* Frameworks */,
+				82DF048E07FFCD7D5F1C0753 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B6642C5069FF615C004E1540 /* LanVidIntercom */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B083CB3C9EABD612EBE27E9C /* Build configuration list for PBXNativeTarget "LanVidIntercom" */;
+			buildPhases = (
+				3533776C0FD467D5F2C167A0 /* Sources */,
+				CCB5A5D2A3AFADDCACEE176A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LanVidIntercom;
+			packageProductDependencies = (
+			);
+			productName = LanVidIntercom;
+			productReference = 0E37CB36F8A73F1EF77EF060 /* LanVidIntercom.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EE4073DCCE69B68CCDDAC81C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B6642C5069FF615C004E1540 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = ED58ADECECA77ACFF1E78611 /* Build configuration list for PBXProject "LanVidIntercom" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = BA49DAA2FF2800BDCA91ADC0;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 82DF048E07FFCD7D5F1C0753 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B6642C5069FF615C004E1540 /* LanVidIntercom */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3533776C0FD467D5F2C167A0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				999741115F6C4C52D964132D /* ConnectDeskSheet.swift in Sources */,
+				AFB744CDC949863A692B429D /* IntercomClientEngine.swift in Sources */,
+				6277FAD3EA95C39EF9C756D2 /* IntercomModels.swift in Sources */,
+				0E02BE6512FC9A7C0277EFC6 /* LanIntercomDiscovery.swift in Sources */,
+				BE9B6A14BFABF2AEFD23E156 /* LanVidIntercomApp.swift in Sources */,
+				34089D26F9B50223C75BF25C /* MainIntercomView.swift in Sources */,
+				0C5CFC2B0FBAD0BA949317E8 /* MobileAudioController.swift in Sources */,
+				F243735C2FC671981664CFD8 /* MobileSettingsSheet.swift in Sources */,
+				FB60289BC4BA36EF836993B3 /* StudioTheme.swift in Sources */,
+				7A4C03F4A767EC93E09AF6E9 /* VoiceDspBridge.mm in Sources */,
+				058F948B47BD54A3635095B7 /* noise_suppressor.cpp in Sources */,
+				BED014311E33B3AFEEA3FFC7 /* voice_dsp.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		6C860E74247685C6B226D487 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 310;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 3.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B20CE6948C13F141B8EE79C7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"build\"",
+				);
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../../src",
+					"$(PROJECT_DIR)/../../include",
+				);
+				INFOPLIST_FILE = LanVidIntercomIOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.manul02.lanvid.intercom;
+				PRODUCT_NAME = "LanVid Intercom";
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = LanVidIntercomIOS/BridgingHeader.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		CFC9072CA7711E93524CBF3C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 310;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 3.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D18CAEA2B5910390A66E6B14 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"build\"",
+				);
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../../src",
+					"$(PROJECT_DIR)/../../include",
+				);
+				INFOPLIST_FILE = LanVidIntercomIOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.manul02.lanvid.intercom;
+				PRODUCT_NAME = "LanVid Intercom";
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = LanVidIntercomIOS/BridgingHeader.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B083CB3C9EABD612EBE27E9C /* Build configuration list for PBXNativeTarget "LanVidIntercom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D18CAEA2B5910390A66E6B14 /* Debug */,
+				B20CE6948C13F141B8EE79C7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		ED58ADECECA77ACFF1E78611 /* Build configuration list for PBXProject "LanVidIntercom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CFC9072CA7711E93524CBF3C /* Debug */,
+				6C860E74247685C6B226D487 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = EE4073DCCE69B68CCDDAC81C /* Project object */;
+}

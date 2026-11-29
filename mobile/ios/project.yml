@@ -1,0 +1,72 @@
+# XcodeGen spec for LanVid Intercom Mobile (iOS).
+# Generate & build:
+#   ./scripts/build_core.sh   # builds build/LanVidCore.xcframework
+#   xcodegen generate         # -> LanVidIntercom.xcodeproj
+name: LanVidIntercom
+options:
+  bundleIdPrefix: com.manul02
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CLANG_CXX_LANGUAGE_STANDARD: "c++20"
+    CLANG_CXX_LIBRARY: "libc++"
+    MARKETING_VERSION: "3.1.0"
+    CURRENT_PROJECT_VERSION: "310"
+targets:
+  LanVidIntercom:
+    type: application
+    platform: iOS
+    sources:
+      - path: LanVidIntercomIOS
+      - path: ../../src/audio/noise_suppressor.cpp
+        group: SharedAudioDSP
+      - path: ../../src/audio/voice_dsp.cpp
+        group: SharedAudioDSP
+    dependencies:
+      - framework: build/LanVidCore.xcframework
+        embed: false
+      - sdk: AVFoundation.framework
+      - sdk: AudioToolbox.framework
+      - sdk: Network.framework
+      - sdk: VideoToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.manul02.lanvid.intercom
+        PRODUCT_NAME: LanVid Intercom
+        SWIFT_OBJC_BRIDGING_HEADER: LanVidIntercomIOS/BridgingHeader.h
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/../../src"
+          - "$(PROJECT_DIR)/../../include"
+        OTHER_LDFLAGS: ["-lc++"]
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: LanVidIntercomIOS/Info.plist
+      properties:
+        CFBundleDisplayName: LanVid Intercom
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleDevelopmentRegion: uk
+        CFBundleLocalizations: [uk, en]
+        UIBackgroundModes: [audio]
+        NSMicrophoneUsageDescription: "LanVid Intercom використовує мікрофон для двостороннього службового зв'язку з режисером та вашою ізольованою групою."
+        NSCameraUsageDescription: "LanVid Intercom використовує камеру лише для сканування QR-коду швидкого підключення до пульта режисера."
+        NSLocalNetworkUsageDescription: "LanVid Intercom автоматично знаходить пульт режисера LanVid Intercom у вашій локальній Wi-Fi мережі."
+        NSBonjourServices: [_lanvid._udp]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.manul02.lanvid.intercom
+            CFBundleURLSchemes: [lanvid]
+        ITSAppUsesNonExemptEncryption: false

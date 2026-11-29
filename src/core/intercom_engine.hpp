@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
@@ -56,20 +57,30 @@ public:
     void set_wifi_redundancy(bool enabled, uint32_t stagger_us);
     void set_exclusive_pgm_tally(bool enabled);
 
-    // Director routing & tally
+    // Director routing, isolated groups & tally
     void set_all_call(bool enabled);
     void set_partyline_talk(LviPartylineGroup group, bool enabled);
+    std::vector<LviGroupInfo> list_groups() const;
+    int create_group(const std::string& name, uint8_t color_idx, bool partyline_enabled);
+    LviErrorCode update_group(uint8_t group_id, const std::string& name, uint8_t color_idx,
+                              bool partyline_enabled);
+    LviErrorCode delete_group(uint8_t group_id);
+    LviErrorCode set_group_talk(uint8_t group_id, bool enabled);
+    void set_allow_client_group_switch(bool allow);
+    void set_voice_profile(int bitrate_kbps, int frame_ms, bool inband_fec, bool dtx,
+                           bool speech_clarity_boost);
     LviErrorCode set_channel_talk(uint32_t slot, bool talk_latched);
     LviErrorCode set_channel_momentary_talk(uint32_t slot, bool held);
     LviErrorCode set_channel_listen(uint32_t slot, bool listen);
-    LviErrorCode set_channel_group(uint32_t slot, LviPartylineGroup group);
+    LviErrorCode set_channel_group(uint32_t slot, int group_id);
     LviErrorCode set_channel_label(uint32_t slot, const std::string& label);
     LviErrorCode set_channel_tally(uint32_t slot, uint8_t tally_state, bool rec_trigger);
     LviErrorCode set_channel_nr(uint32_t slot, bool enabled, float intensity, bool is_custom);
     LviErrorCode sync_channel_badge(uint32_t slot);
 
-    // Beltpack telemetry
+    // Beltpack telemetry & dynamic group join
     void beltpack_update_telemetry(uint8_t battery_pct, int8_t temp_c);
+    LviErrorCode beltpack_join_group(uint8_t group_id);
 
     // Direct 48 kHz mono float32 voice I/O (used by OS audio callbacks & headless tests)
     int inject_mic_pcm(const float* samples, int frames);
@@ -97,7 +108,7 @@ private:
         bool talk_latched = false;
         bool talk_momentary = false;
         bool listen_from_op = true;
-        LviPartylineGroup group = LVI_GROUP_A;
+        uint8_t group = 1;  // 0 = Ungrouped/Director-only, 1..LVI_MAX_GROUPS = Isolated Group ID
         uint8_t battery_pct = 100;
         int8_t temp_c = 30;
         bool online = false;
@@ -114,10 +125,23 @@ private:
         float nr_intensity = 0.50f;
     };
 
+    struct GroupSlot {
+        bool active = false;
+        uint8_t id = 0;  // 1..LVI_MAX_GROUPS
+        uint8_t color_idx = 0;
+        bool partyline_enabled = true;
+        bool isolated = true;
+        bool talk_active = false;
+        std::string name;
+    };
+
     static void on_sdk_tally(const LV_TallyState* state, void* user_data);
     static void on_sdk_vcfg(const LV_VideoConfigSync* cfg, void* user_data);
+    static void on_sdk_group_sync(const LV_IntercomGroupSync* gs, void* user_data);
 
     void poll_loop();
+    void process_director_audio_tick();
+    void broadcast_group_sync_locked(uint32_t only_camera_id = 0);
     void sync_sdk_routing_locked();
     bool compute_effective_talk_locked(bool& out_effective_all_call) const;
     void start_audio_locked();
@@ -127,6 +151,7 @@ private:
     mutable std::shared_mutex sdk_mu_;
     mutable std::mutex state_mu_;
     mutable std::mutex audio_mu_;
+    mutable std::mutex mix_mu_;
 
     LviConfig cfg_{};
     bool sdk_initialized_ = false;
@@ -137,6 +162,13 @@ private:
     VoiceDsp dsp_;
     std::array<SpectralNoiseSuppressor, LVI_MAX_CHANNELS> cam_ns_{};
     std::array<int, LVI_MAX_CHANNELS> cam_ns_tail_{};
+    std::array<bool, LVI_MAX_CHANNELS> slot_tx_active_{};
+    std::deque<float> director_tx_fifo_;
+    std::deque<float> director_rx_ring_;
+    std::deque<float> director_sidetone_fifo_;
+    bool director_tx_primed_ = false;
+    bool director_rx_primed_ = false;
+    int director_rx_idle_ticks_ = 0;
     SpectralNoiseSuppressor fallback_rx_ns_;
     EventBus events_;
 
@@ -148,11 +180,12 @@ private:
 
     // Routing & master states (guarded by state_mu_ or atomic mirrors for audio RT callback)
     std::array<ChannelSlot, LVI_MAX_CHANNELS> slots_{};
+    std::array<GroupSlot, LVI_MAX_GROUPS> groups_{};
+    bool allow_client_group_switch_ = true;
+    uint32_t group_sync_rev_ = 1;
     bool ptt_held_ = false;
     bool latch_active_ = false;
     bool all_call_ = false;
-    bool group_a_talk_ = false;
-    bool group_b_talk_ = false;
     bool mic_muted_ = false;
     bool listen_muted_ = false;
     bool exclusive_pgm_tally_ = true;
@@ -163,6 +196,11 @@ private:
     float director_nr_intensity_ = 0.50f;
     bool cameras_nr_enabled_ = true;
     float cameras_nr_intensity_ = 0.50f;
+    int voice_bitrate_kbps_ = 16;
+    int voice_frame_ms_ = 20;
+    bool voice_inband_fec_ = true;
+    bool voice_dtx_ = false;
+    bool speech_clarity_boost_ = true;
 
     std::atomic<int32_t> role_atomic_{LVI_ROLE_DIRECTOR};
     std::array<std::atomic<uint32_t>, LVI_MAX_CHANNELS> slot_sdk_id_atomic_{};
@@ -171,6 +209,7 @@ private:
     std::atomic<bool> effective_talk_atomic_{false};
     std::atomic<bool> listen_muted_atomic_{false};
     std::atomic<float> rx_volume_atomic_{1.0f};
+    std::atomic<float> sidetone_gain_atomic_{0.0f};
     std::atomic<float> tx_peak_dbfs_{-120.0f};
     std::atomic<float> rx_peak_dbfs_{-120.0f};
     std::atomic<bool> gate_open_atomic_{false};
@@ -180,11 +219,17 @@ private:
     bool bp_rec_trigger_ = false;
     uint32_t bp_tally_rev_ = 0;
     std::string bp_assigned_label_;
+    uint8_t bp_group_id_ = 0;
+    bool bp_allow_group_switch_ = true;
+    bool bp_group_partyline_ = false;
+    std::vector<LviGroupInfo> bp_groups_;
 
     // Rate tracking (updated in poll_loop)
     uint64_t rate_last_us_ = 0;
-    uint64_t rate_prev_tx_pkts_ = 0;
-    uint64_t rate_prev_rx_pkts_ = 0;
+    uint64_t rate_prev_tx_bytes_ = 0;
+    uint64_t rate_prev_rx_bytes_ = 0;
+    uint64_t fec_recovered_ = 0;
+    uint64_t plc_concealed_ = 0;
     double tx_kbps_ = 0.0;
     double rx_kbps_ = 0.0;
     float rx_smooth_gain_ = 1.0f;

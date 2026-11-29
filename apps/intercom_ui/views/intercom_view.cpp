@@ -14,6 +14,32 @@ namespace lvi::ui {
 
 namespace {
 
+ImVec4 group_accent_color(uint8_t color_idx, const StudioPalette& pal) {
+    switch (color_idx % 8u) {
+        case 0: return pal.accent_blue;
+        case 1: return pal.accent_green;
+        case 2: return pal.accent_purple;
+        case 3: return pal.accent_amber;
+        case 4: return pal.accent_red;
+        case 5: return ImVec4(0.18f, 0.78f, 0.78f, 1.0f);  // Teal
+        case 6: return ImVec4(0.92f, 0.42f, 0.68f, 1.0f);  // Pink
+        default: return ImVec4(0.48f, 0.56f, 0.96f, 1.0f); // Indigo
+    }
+}
+
+ImVec4 group_soft_bg(uint8_t color_idx, const StudioPalette& pal) {
+    const ImVec4 c = group_accent_color(color_idx, pal);
+    return ImVec4(c.x, c.y, c.z, 0.18f);
+}
+
+const LviGroupInfo* find_group_by_id(const std::vector<LviGroupInfo>& groups, int gid) {
+    if (gid <= 0) return nullptr;
+    for (const auto& g : groups) {
+        if (int(g.id) == gid) return &g;
+    }
+    return nullptr;
+}
+
 void render_bottom_audio_dock(AppState& state, ImVec2 dk0, float dock_w, float dock_h,
                               const StudioPalette& pal, const StudioFonts& fonts,
                               const IntercomViewCallbacks& cbs) {
@@ -135,7 +161,13 @@ void render_bottom_audio_dock(AppState& state, ImVec2 dk0, float dock_w, float d
                 int target_cnt = 0;
                 bool eff_all = (tel.all_call != 0);
                 if (!eff_all) {
-                    bool any_sel = (tel.group_a_talk != 0) || (tel.group_b_talk != 0);
+                    bool any_sel = false;
+                    for (const auto& g : state.groups) {
+                        if (g.talk_active) {
+                            any_sel = true;
+                            break;
+                        }
+                    }
                     for (const auto& ch : state.channels) {
                         if (ch.talk_to_op || ch.talk_momentary) any_sel = true;
                     }
@@ -145,10 +177,17 @@ void render_bottom_audio_dock(AppState& state, ImVec2 dk0, float dock_w, float d
                     std::snprintf(air_buf, sizeof(air_buf), tr(state.lang, Str::DockTalkingAllFmt),
                                   unsigned(tel.online_count));
                 } else {
+                    for (const auto& g : state.groups) {
+                        if (g.talk_active) {
+                            if (target_cnt < 2) {
+                                if (!targets.empty()) targets += ", ";
+                                targets += g.name;
+                            }
+                            ++target_cnt;
+                        }
+                    }
                     for (const auto& ch : state.channels) {
-                        const bool hit = (ch.talk_to_op != 0) || (ch.talk_momentary != 0) ||
-                                         (tel.group_a_talk != 0 && ch.group == LVI_GROUP_A) ||
-                                         (tel.group_b_talk != 0 && ch.group == LVI_GROUP_B);
+                        const bool hit = (ch.talk_to_op != 0) || (ch.talk_momentary != 0);
                         if (hit) {
                             if (target_cnt < 2) {
                                 if (!targets.empty()) targets += ", ";
@@ -212,14 +251,17 @@ void render_bottom_audio_dock(AppState& state, ImVec2 dk0, float dock_w, float d
         float rx = dk0.x + dock_w - 14.0f;
 
         if (dock_w > 980.0f) {
-            const char* wlbl = "Wi-Fi 1+1";
+            char wlbl[48];
+            std::snprintf(wlbl, sizeof(wlbl), "%dk·%dms%s",
+                          state.config.voice_bitrate_kbps > 0 ? state.config.voice_bitrate_kbps : 16,
+                          state.config.voice_frame_ms > 0 ? state.config.voice_frame_ms : 20,
+                          state.config.voice_inband_fec ? " FEC" : "");
             if (fonts.small) ImGui::PushFont(fonts.small);
             const float ww = ImGui::CalcTextSize(wlbl).x + 16.0f;
             if (fonts.small) ImGui::PopFont();
             rx -= ww;
             ImGui::SetCursorScreenPos(ImVec2(rx, inner_cy - 9.5f));
-            studio_badge(wlbl, tel.wifi_redundancy ? pal.accent_blue_bg : pal.bg_pill_track,
-                         tel.wifi_redundancy ? pal.accent_blue_text : pal.text_muted, fonts);
+            studio_badge(wlbl, pal.accent_blue_bg, pal.accent_blue_text, fonts);
             rx -= 12.0f;
         }
 
@@ -276,10 +318,9 @@ void render_operator_card(const LviChannelInfo& ch, float card_w, float card_h, 
 
     const bool is_pgm = (ch.tally_state == LVI_TALLY_PROGRAM);
     const bool is_pvw = (ch.tally_state == LVI_TALLY_PREVIEW);
+    const LviGroupInfo* ch_grp = find_group_by_id(state.groups, ch.group);
     const bool talking_via_group =
-        (state.telemetry.all_call != 0) ||
-        (state.telemetry.group_a_talk != 0 && ch.group == LVI_GROUP_A) ||
-        (state.telemetry.group_b_talk != 0 && ch.group == LVI_GROUP_B);
+        (state.telemetry.all_call != 0) || (ch_grp != nullptr && ch_grp->talk_active != 0);
     const bool talking_direct = (ch.talk_to_op != 0) || (ch.talk_momentary != 0);
     const bool talking_now = (talking_direct || talking_via_group) && !state.telemetry.mic_muted;
 
@@ -318,31 +359,67 @@ void render_operator_card(const LviChannelInfo& ch, float card_w, float card_h, 
                     to_u32(ch.online ? pal.accent_blue_text : pal.text_muted), num_txt);
         if (fonts.small) ImGui::PopFont();
 
-        // Clickable Group chip on far right of Row 1 (cycles A -> B -> None)
-        const char* g_txt = (ch.group == LVI_GROUP_A) ? "A" : ((ch.group == LVI_GROUP_B) ? "B" : "-");
-        const float gw = 24.0f;
-        const ImVec2 gp0(r1.x + iw - gw, r1.y);
-        ImGui::SetCursorScreenPos(gp0);
-        if (ImGui::InvisibleButton("##grp_cycle", ImVec2(gw, 20.0f))) {
-            const LviPartylineGroup next_g =
-                (ch.group == LVI_GROUP_A)
-                    ? LVI_GROUP_B
-                    : ((ch.group == LVI_GROUP_B) ? LVI_GROUP_NONE : LVI_GROUP_A);
-            if (cbs.on_channel_group_changed) cbs.on_channel_group_changed(ch.slot_index, next_g);
+        // Clickable Isolated Group pill on far right of Row 1 (opens clean inline group picker popup)
+        char g_txt[32];
+        if (ch_grp && ch_grp->name[0]) {
+            std::snprintf(g_txt, sizeof(g_txt), "%s", ch_grp->name);
+        } else {
+            std::snprintf(g_txt, sizeof(g_txt), "%s", tr(state.lang, Str::LabelNoGroupShort));
         }
-        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        const ImVec4 gbg = (ch.group == LVI_GROUP_A)
-                               ? pal.accent_blue_bg
-                               : ((ch.group == LVI_GROUP_B) ? pal.accent_purple_bg : pal.bg_pill_track);
-        const ImVec4 gtc = (ch.group == LVI_GROUP_A)
-                               ? pal.accent_blue_text
-                               : ((ch.group == LVI_GROUP_B) ? pal.accent_purple : pal.text_muted);
-        dl->AddRectFilled(gp0, ImVec2(gp0.x + gw, gp0.y + 20.0f), to_u32(gbg), 5.0f);
         if (fonts.small) ImGui::PushFont(fonts.small);
         const ImVec2 gsz = ImGui::CalcTextSize(g_txt);
-        dl->AddText(ImVec2(gp0.x + (gw - gsz.x) * 0.5f, gp0.y + (20.0f - gsz.y) * 0.5f), to_u32(gtc),
-                    g_txt);
+        const float gw = std::clamp(gsz.x + (ch_grp ? 20.0f : 14.0f), 26.0f, std::max(72.0f, iw * 0.42f));
+        const ImVec2 gp0(r1.x + iw - gw, r1.y);
+        ImGui::SetCursorScreenPos(gp0);
+        if (ImGui::InvisibleButton("##grp_pick", ImVec2(gw, 20.0f))) {
+            ImGui::OpenPopup("##grp_pick_pop");
+        }
+        const bool ghov = ImGui::IsItemHovered();
+        if (ghov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        const ImVec4 gcol = ch_grp ? group_accent_color(ch_grp->color_idx, pal) : pal.text_muted;
+        const ImVec4 gbg = ch_grp ? group_soft_bg(ch_grp->color_idx, pal)
+                                  : (ghov ? pal.btn_secondary_hover : pal.bg_pill_track);
+        dl->AddRectFilled(gp0, ImVec2(gp0.x + gw, gp0.y + 20.0f), to_u32(gbg), 5.0f);
+        if (ch_grp) {
+            dl->AddRect(gp0, ImVec2(gp0.x + gw, gp0.y + 20.0f),
+                        to_u32(ImVec4(gcol.x, gcol.y, gcol.z, 0.50f)), 5.0f);
+            dl->AddCircleFilled(ImVec2(gp0.x + 8.0f, gp0.y + 10.0f), 3.0f, to_u32(gcol), 10);
+            dl->PushClipRect(ImVec2(gp0.x + 13.0f, gp0.y), ImVec2(gp0.x + gw - 4.0f, gp0.y + 20.0f), true);
+            dl->AddText(ImVec2(gp0.x + 14.0f, gp0.y + (20.0f - gsz.y) * 0.5f), to_u32(gcol), g_txt);
+            dl->PopClipRect();
+        } else {
+            dl->AddText(ImVec2(gp0.x + (gw - gsz.x) * 0.5f, gp0.y + (20.0f - gsz.y) * 0.5f),
+                        to_u32(pal.text_muted), g_txt);
+        }
         if (fonts.small) ImGui::PopFont();
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+        if (ImGui::BeginPopup("##grp_pick_pop")) {
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::LabelIsolatedGroups));
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Separator();
+            if (ImGui::Selectable(tr(state.lang, Str::LabelNoGroup), ch.group == 0)) {
+                if (cbs.on_channel_group_changed) cbs.on_channel_group_changed(ch.slot_index, 0);
+            }
+            for (const auto& g : state.groups) {
+                char item_lbl[64];
+                std::snprintf(item_lbl, sizeof(item_lbl), "●  %s (%u)", g.name, unsigned(g.member_count));
+                ImGui::PushStyleColor(ImGuiCol_Text, group_accent_color(g.color_idx, pal));
+                if (ImGui::Selectable(item_lbl, ch.group == int(g.id))) {
+                    if (cbs.on_channel_group_changed) {
+                        cbs.on_channel_group_changed(ch.slot_index, int(g.id));
+                    }
+                }
+                ImGui::PopStyleColor();
+            }
+            ImGui::Separator();
+            if (ImGui::Selectable(tr(state.lang, Str::BtnAddGroup))) {
+                state.show_groups_modal = true;
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
 
         // Operator label (clickable to rename)
         const float name_x = r1.x + nw + 8.0f;
@@ -583,28 +660,27 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
     const float w = std::max(320.0f, area1.x - area0.x);
     const LviTelemetry& tel = state.telemetry;
 
-    // ---- Top Master Talkback & Noise Suppressor Card ----
-    const float master_h = 162.0f;
+    // ---- Top Master Talkback, Isolated Groups & Noise Suppressor Card ----
+    const float master_h = 198.0f;
     ImGui::SetCursorScreenPos(area0);
     if (begin_studio_card("##director_master_bar", ImVec2(w, master_h), pal, 14.0f, 14.0f)) {
         const float iw = ImGui::GetContentRegionAvail().x;
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-        // Row 1: PTT (Space) | LATCH | ALL CALL | Group A | Group B | Chime (full-width balanced deck)
+        // Row 1: PTT (Space) | LATCH | ALL CALL | Chime (clean spacious master deck)
         const float gap = 8.0f;
-        const float usable = std::max(540.0f, iw - gap * 5.0f);
-        const float ptt_w = std::floor(usable * 0.27f);
-        const float latch_w = std::floor(usable * 0.13f);
-        const float all_w = std::floor(usable * 0.18f);
-        const float grp_w = std::floor(usable * 0.14f);
-        const float chime_w = std::max(84.0f, usable - ptt_w - latch_w - all_w - grp_w * 2.0f);
+        const float usable = std::max(520.0f, iw - gap * 3.0f);
+        const float ptt_w = std::floor(usable * 0.36f);
+        const float latch_w = std::floor(usable * 0.18f);
+        const float all_w = std::floor(usable * 0.28f);
+        const float chime_w = std::max(96.0f, usable - ptt_w - latch_w - all_w);
 
         bool ptt_mouse_held = false;
         const bool ptt_lit = (tel.ptt_held != 0) || (tel.talk_transmitting && !tel.all_call);
         studio_accent_button("##master_ptt",
                              tel.talk_transmitting ? tr(state.lang, Str::BtnPttLive)
                                                    : tr(state.lang, Str::BtnPttHold),
-                             ptt_lit, pal.accent_red, pal.accent_red, ImVec4(1, 1, 1, 1), pal, 40.0f,
+                             ptt_lit, pal.accent_red, pal.accent_red, ImVec4(1, 1, 1, 1), pal, 38.0f,
                              ptt_w, &ptt_mouse_held);
         static bool s_prev_ptt_mouse = false;
         if (ptt_mouse_held != s_prev_ptt_mouse) {
@@ -614,7 +690,7 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
 
         ImGui::SameLine(0.0f, gap);
         if (studio_accent_button("##master_latch", tr(state.lang, Str::BtnLatch), tel.latch_active != 0,
-                                 pal.accent_blue, pal.accent_blue, ImVec4(1, 1, 1, 1), pal, 40.0f,
+                                 pal.accent_blue, pal.accent_blue, ImVec4(1, 1, 1, 1), pal, 38.0f,
                                  latch_w)) {
             if (cbs.on_latch_changed) cbs.on_latch_changed(tel.latch_active == 0);
         }
@@ -622,52 +698,133 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
         ImGui::SameLine(0.0f, gap);
         if (studio_accent_button("##master_allcall", tr(state.lang, Str::BtnAllCall), tel.all_call != 0,
                                  pal.accent_amber, pal.accent_amber, ImVec4(0.10f, 0.08f, 0.04f, 1.0f),
-                                 pal, 40.0f, all_w)) {
+                                 pal, 38.0f, all_w)) {
             if (cbs.on_all_call_changed) cbs.on_all_call_changed(tel.all_call == 0);
-        }
-
-        ImGui::SameLine(0.0f, gap);
-        if (studio_accent_button("##master_grpa", tr(state.lang, Str::BtnGroupA),
-                                 tel.group_a_talk != 0, pal.accent_blue_bg, pal.accent_blue,
-                                 pal.accent_blue_text, pal, 40.0f, grp_w)) {
-            if (cbs.on_group_talk_changed) {
-                cbs.on_group_talk_changed(LVI_GROUP_A, tel.group_a_talk == 0);
-            }
-        }
-
-        ImGui::SameLine(0.0f, gap);
-        if (studio_accent_button("##master_grpb", tr(state.lang, Str::BtnGroupB),
-                                 tel.group_b_talk != 0, pal.accent_purple_bg, pal.accent_purple,
-                                 pal.accent_purple, pal, 40.0f, grp_w)) {
-            if (cbs.on_group_talk_changed) {
-                cbs.on_group_talk_changed(LVI_GROUP_B, tel.group_b_talk == 0);
-            }
         }
 
         ImGui::SameLine(0.0f, gap);
         if (studio_accent_button("##master_chime", tr(state.lang, Str::BtnCallChime),
                                  tel.chime_active != 0, pal.accent_amber_bg, pal.accent_amber,
-                                 pal.accent_amber, pal, 40.0f, chime_w)) {
+                                 pal.accent_amber, pal, 38.0f, chime_w)) {
             if (cbs.on_trigger_chime) cbs.on_trigger_chime();
         }
 
-        // Row 2: Filter segmented pills (with live Online count!) + Exclusive PGM toggle
+        // Row 2A: Dynamic Isolated Groups Talk Strip (click = Talk to Group, + Група = Manage modal)
         ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        const ImVec2 gbar0 = ImGui::GetCursorScreenPos();
+        float gx = gbar0.x;
+        const float gy = gbar0.y;
+        const float gh = 28.0f;
+
+        if (fonts.small) ImGui::PushFont(fonts.small);
+        const char* glbl = tr(state.lang, Str::LabelIsolatedGroups);
+        const ImVec2 glsz = ImGui::CalcTextSize(glbl);
+        dl->AddText(ImVec2(gx, gy + (gh - glsz.y) * 0.5f), to_u32(pal.text_secondary), glbl);
+        gx += glsz.x + 10.0f;
+
+        const char* add_lbl = tr(state.lang, Str::BtnAddGroup);
+        const float add_w = ImGui::CalcTextSize(add_lbl).x + 18.0f;
+        const float max_gx = gbar0.x + iw - add_w - 8.0f;
+
+        for (const auto& g : state.groups) {
+            char pill_txt[48];
+            std::snprintf(pill_txt, sizeof(pill_txt), "%s (%u)", g.name, unsigned(g.member_count));
+            const ImVec2 psz = ImGui::CalcTextSize(pill_txt);
+            const float pw = std::max(76.0f, psz.x + 28.0f);
+            if (gx + pw > max_gx) break;
+
+            const bool active_talk = (g.talk_active != 0);
+            const ImVec4 gcol = group_accent_color(g.color_idx, pal);
+            const ImVec4 gbg = active_talk ? gcol : group_soft_bg(g.color_idx, pal);
+            const ImVec4 gtc = active_talk ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : gcol;
+
+            ImGui::PushID(int(g.id));
+            ImGui::SetCursorScreenPos(ImVec2(gx, gy));
+            if (ImGui::InvisibleButton("##iso_grp_talk", ImVec2(pw, gh))) {
+                if (cbs.on_group_talk_changed) cbs.on_group_talk_changed(g.id, !active_talk);
+            }
+            const bool hov = ImGui::IsItemHovered();
+            if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            dl->AddRectFilled(ImVec2(gx, gy), ImVec2(gx + pw, gy + gh),
+                              to_u32(hov && !active_talk ? ImVec4(gcol.x, gcol.y, gcol.z, 0.28f) : gbg),
+                              8.0f);
+            dl->AddRect(ImVec2(gx, gy), ImVec2(gx + pw, gy + gh),
+                        to_u32(active_talk ? gcol : ImVec4(gcol.x, gcol.y, gcol.z, 0.55f)), 8.0f);
+            dl->AddCircleFilled(ImVec2(gx + 10.0f, gy + gh * 0.5f), 3.6f,
+                                to_u32(active_talk ? ImVec4(1, 1, 1, 1) : gcol), 10);
+            dl->AddText(ImVec2(gx + 19.0f, gy + (gh - psz.y) * 0.5f), to_u32(gtc), pill_txt);
+            ImGui::PopID();
+
+            gx += pw + 6.0f;
+        }
+
+        // Right-aligned "+ Група" button opening Manage Isolated Groups Modal
+        ImGui::SetCursorScreenPos(ImVec2(gbar0.x + iw - add_w, gy));
+        if (studio_accent_button("##btn_manage_groups", add_lbl, false, pal.accent_blue_bg,
+                                 pal.accent_blue, pal.accent_blue_text, pal, gh, add_w)) {
+            state.show_groups_modal = true;
+        }
+        if (fonts.small) ImGui::PopFont();
+        ImGui::SetCursorScreenPos(ImVec2(gbar0.x, gy + gh));
+
+        // Row 2B: Dynamic Grid Filter Pills (All | Isolated Groups... | Online) + Exclusive PGM toggle
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        const ImVec2 frow0 = ImGui::GetCursorScreenPos();
+        float fx = frow0.x;
+        const float fy = frow0.y;
+        const float fh = 26.0f;
+        if (fonts.small) ImGui::PushFont(fonts.small);
+
+        auto draw_filter_chip = [&](const char* fid, const char* label, bool selected,
+                                    const ImVec4* custom_accent = nullptr) -> bool {
+            const ImVec2 tsz = ImGui::CalcTextSize(label);
+            const float cw = tsz.x + 18.0f;
+            ImGui::SetCursorScreenPos(ImVec2(fx, fy));
+            const bool clicked = ImGui::InvisibleButton(fid, ImVec2(cw, fh));
+            const bool hov = ImGui::IsItemHovered();
+            if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            const ImVec4 ac = custom_accent ? *custom_accent : pal.accent_blue;
+            const ImVec4 bg = selected ? ImVec4(ac.x, ac.y, ac.z, 0.22f)
+                                       : (hov ? pal.btn_secondary_hover : pal.bg_pill_track);
+            const ImVec4 tc = selected ? ac : pal.text_secondary;
+            dl->AddRectFilled(ImVec2(fx, fy), ImVec2(fx + cw, fy + fh), to_u32(bg), 7.0f);
+            if (selected) {
+                dl->AddRect(ImVec2(fx, fy), ImVec2(fx + cw, fy + fh),
+                            to_u32(ImVec4(ac.x, ac.y, ac.z, 0.6f)), 7.0f);
+            }
+            dl->AddText(ImVec2(fx + 9.0f, fy + (fh - tsz.y) * 0.5f), to_u32(tc), label);
+            fx += cw + 5.0f;
+            return clicked;
+        };
+
+        if (draw_filter_chip("##flt_all", tr(state.lang, Str::FilterAll), state.group_filter_id == 0)) {
+            state.group_filter_id = 0;
+        }
         char online_lbl[32];
         std::snprintf(online_lbl, sizeof(online_lbl), "%s (%u)", tr(state.lang, Str::FilterOnline),
                       unsigned(tel.online_count));
-        const char* fopts[4] = {tr(state.lang, Str::FilterAll), tr(state.lang, Str::FilterGroupA),
-                                tr(state.lang, Str::FilterGroupB), online_lbl};
-        int fcur = int(state.group_filter);
-        if (studio_segmented("##grp_filter", fopts, 4, &fcur, pal, 28.0f)) {
-            state.group_filter = GroupFilter(fcur);
+        if (draw_filter_chip("##flt_online", online_lbl, state.group_filter_id == -1, &pal.accent_green)) {
+            state.group_filter_id = -1;
         }
 
-        // Right-aligned Exclusive PGM toggle
         const char* excl_lbl = tr(state.lang, Str::LabelExclusivePgm);
-        const float excl_w = ImGui::CalcTextSize(excl_lbl).x + 48.0f;
-        if (iw > excl_w + 340.0f) {
-            ImGui::SameLine(14.0f + iw - excl_w);
+        const float excl_w = ImGui::CalcTextSize(excl_lbl).x + 54.0f;
+        const float max_fx = frow0.x + iw - excl_w - 8.0f;
+        for (const auto& g : state.groups) {
+            const float need_w = ImGui::CalcTextSize(g.name).x + 22.0f;
+            if (fx + need_w > max_fx) break;
+            char fid[24];
+            std::snprintf(fid, sizeof(fid), "##flt_g%u", unsigned(g.id));
+            const ImVec4 gc = group_accent_color(g.color_idx, pal);
+            if (draw_filter_chip(fid, g.name, state.group_filter_id == int(g.id), &gc)) {
+                state.group_filter_id = int(g.id);
+            }
+        }
+        if (fonts.small) ImGui::PopFont();
+
+        // Right-aligned Exclusive PGM toggle
+        if (iw > excl_w + 260.0f) {
+            ImGui::SetCursorScreenPos(ImVec2(frow0.x + iw - excl_w, fy + 2.0f));
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(pal.text_secondary, "%s", excl_lbl);
             ImGui::SameLine(0.0f, 8.0f);
@@ -676,6 +833,7 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
                 if (cbs.on_exclusive_pgm_changed) cbs.on_exclusive_pgm_changed(ex);
             }
         }
+        ImGui::SetCursorScreenPos(ImVec2(frow0.x, fy + fh));
 
         // Row 3: Real-time Spectral Noise Suppressor Strip (Left: Director TX NR | Right: Global Cameras RX NR + Apply All)
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
@@ -858,9 +1016,8 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
 
     std::vector<const LviChannelInfo*> visible;
     for (const auto& ch : state.channels) {
-        if (state.group_filter == GroupFilter::GroupA && ch.group != LVI_GROUP_A) continue;
-        if (state.group_filter == GroupFilter::GroupB && ch.group != LVI_GROUP_B) continue;
-        if (state.group_filter == GroupFilter::OnlineOnly && !ch.online) continue;
+        if (state.group_filter_id == -1 && !ch.online) continue;
+        if (state.group_filter_id > 0 && ch.group != state.group_filter_id) continue;
         visible.push_back(&ch);
     }
 
@@ -920,6 +1077,143 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
         }
         ImGui::SameLine(0.0f, 8.0f);
         if (studio_secondary_button("##ren_cancel", tr(state.lang, Str::BtnCancel), pal, 30.0f, 96.0f)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+
+    // ---- Manage Isolated Groups Modal ----
+    if (state.show_groups_modal) {
+        ImGui::OpenPopup("##modal_manage_groups");
+        state.show_groups_modal = false;
+    }
+    ImGui::SetNextWindowSize(ImVec2(500.0f, 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f, 20.0f));
+    if (ImGui::BeginPopupModal("##modal_manage_groups", nullptr,
+                               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (fonts.medium) ImGui::PushFont(fonts.medium);
+        ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::ModalGroupsTitle));
+        if (fonts.medium) ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        if (fonts.small) ImGui::PushFont(fonts.small);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 456.0f);
+        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ModalGroupsSubtitle));
+        ImGui::PopTextWrapPos();
+        if (fonts.small) ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0.0f, 12.0f));
+
+        // Existing isolated groups list
+        ImDrawList* mdl = ImGui::GetWindowDrawList();
+        for (const auto& g : state.groups) {
+            ImGui::PushID(int(g.id));
+            const ImVec2 rp = ImGui::GetCursorScreenPos();
+            const float rw = 456.0f;
+            const float rh = 38.0f;
+            const ImVec4 gc = group_accent_color(g.color_idx, pal);
+            mdl->AddRectFilled(rp, ImVec2(rp.x + rw, rp.y + rh), to_u32(pal.bg_pill_track), 9.0f);
+            mdl->AddRect(rp, ImVec2(rp.x + rw, rp.y + rh), to_u32(pal.border), 9.0f);
+            mdl->AddCircleFilled(ImVec2(rp.x + 14.0f, rp.y + rh * 0.5f), 5.0f, to_u32(gc), 12);
+
+            char gtitle[64];
+            std::snprintf(gtitle, sizeof(gtitle), "%s  (%u)", g.name, unsigned(g.member_count));
+            mdl->AddText(ImVec2(rp.x + 28.0f, rp.y + 11.0f), to_u32(pal.text_primary), gtitle);
+
+            // In-group Mix-Minus Partyline toggle
+            ImGui::SetCursorScreenPos(ImVec2(rp.x + rw - 170.0f, rp.y + 9.0f));
+            bool pl = (g.partyline_enabled != 0);
+            if (studio_toggle("##grp_pl_tog", &pl, pal)) {
+                if (cbs.on_update_group) cbs.on_update_group(g.id, g.name, g.color_idx, pl);
+            }
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            mdl->AddText(ImVec2(rp.x + rw - 126.0f, rp.y + 12.0f),
+                         to_u32(pl ? pal.accent_green_text : pal.text_muted), "Mix-Minus");
+            if (fonts.small) ImGui::PopFont();
+
+            // Delete button
+            ImGui::SetCursorScreenPos(ImVec2(rp.x + rw - 64.0f, rp.y + 6.0f));
+            if (studio_accent_button("##grp_del", "✕", false, pal.accent_red_bg, pal.accent_red,
+                                     pal.accent_red, pal, 26.0f, 54.0f)) {
+                if (cbs.on_delete_group) cbs.on_delete_group(g.id);
+            }
+
+            ImGui::SetCursorScreenPos(ImVec2(rp.x, rp.y + rh + 6.0f));
+            ImGui::PopID();
+        }
+
+        // Create new isolated group form (up to LVI_MAX_GROUPS)
+        if (state.groups.size() < LVI_MAX_GROUPS) {
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            ImGui::Separator();
+            ImGui::Dummy(ImVec2(0.0f, 10.0f));
+
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelNewGroupName));
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            ImGui::SetNextItemWidth(456.0f);
+            const bool enter_create = ImGui::InputTextWithHint(
+                "##new_grp_name", tr(state.lang, Str::PlaceholderGroupName), state.new_group_name,
+                sizeof(state.new_group_name), ImGuiInputTextFlags_EnterReturnsTrue);
+
+            // Color swatch selector (8 Studio colors)
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+            const ImVec2 sw0 = ImGui::GetCursorScreenPos();
+            for (int c = 0; c < 8; ++c) {
+                const ImVec2 cp(sw0.x + float(c) * 32.0f, sw0.y);
+                ImGui::PushID(c);
+                ImGui::SetCursorScreenPos(cp);
+                if (ImGui::InvisibleButton("##sw_col", ImVec2(24.0f, 24.0f))) {
+                    state.new_group_color = c;
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                const ImVec4 col = group_accent_color(uint8_t(c), pal);
+                mdl->AddCircleFilled(ImVec2(cp.x + 12.0f, cp.y + 12.0f), 9.0f, to_u32(col), 16);
+                if (state.new_group_color == c) {
+                    mdl->AddCircle(ImVec2(cp.x + 12.0f, cp.y + 12.0f), 11.5f,
+                                   to_u32(pal.text_primary), 16, 2.0f);
+                }
+                ImGui::PopID();
+            }
+            ImGui::SetCursorScreenPos(ImVec2(sw0.x, sw0.y + 30.0f));
+
+            // Partyline Mix-Minus checkbox for new group
+            studio_toggle("##new_grp_pl", &state.new_group_partyline, pal);
+            ImGui::SameLine(0.0f, 8.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ToggleGroupPartyline));
+
+            ImGui::Dummy(ImVec2(0.0f, 10.0f));
+            const bool has_name = state.new_group_name[0] != '\0';
+            if ((enter_create && has_name) ||
+                studio_primary_button("##btn_create_grp", tr(state.lang, Str::BtnCreateGroup), pal,
+                                      32.0f, 160.0f)) {
+                if (has_name && cbs.on_create_group) {
+                    cbs.on_create_group(state.new_group_name, uint8_t(state.new_group_color),
+                                        state.new_group_partyline);
+                    state.new_group_name[0] = '\0';
+                    state.new_group_color = (state.new_group_color + 1) % 8;
+                }
+            }
+        }
+
+        // Allow mobile/beltpack client group switching toggle
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        bool allow_sw = (state.config.allow_client_group_switch != 0);
+        if (studio_toggle("##tog_allow_sw", &allow_sw, pal)) {
+            if (cbs.on_allow_client_group_switch_changed) {
+                cbs.on_allow_client_group_switch_changed(allow_sw);
+            }
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ToggleAllowClientGroupSwitch));
+
+        ImGui::Dummy(ImVec2(0.0f, 14.0f));
+        if (studio_secondary_button("##grp_modal_close", tr(state.lang, Str::BtnApply), pal, 30.0f,
+                                    110.0f)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -1002,6 +1296,81 @@ void render_beltpack_console(AppState& state, ImVec2 area0, ImVec2 area1, const 
     }
     end_studio_card();
     ImGui::Dummy(ImVec2(0.0f, 14.0f));
+
+    // 2B. Beltpack Isolated Group Card & Group Switcher
+    {
+        const LviGroupInfo* cur_g = find_group_by_id(state.groups, int(tel.beltpack_group_id));
+        const ImVec4 gcol = cur_g ? group_accent_color(cur_g->color_idx, pal) : pal.border;
+        if (begin_studio_card("##bp_group_card", ImVec2(content_w, 0.0f), pal, 16.0f, 14.0f, true,
+                              cur_g ? &gcol : nullptr)) {
+            const float iw = ImGui::GetContentRegionAvail().x;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(pal.text_primary, "%s:", tr(state.lang, Str::BeltpackGroupCardTitle));
+            ImGui::SameLine(0.0f, 8.0f);
+            if (cur_g) {
+                studio_badge(cur_g->name, group_soft_bg(cur_g->color_idx, pal), gcol, fonts);
+            } else {
+                studio_badge(tr(state.lang, Str::LabelNoGroup), pal.bg_pill_track, pal.text_muted, fonts);
+            }
+
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::Dummy(ImVec2(0.0f, 2.0f));
+            ImGui::TextColored(pal.text_muted, "%s",
+                               tel.beltpack_allow_group_switch
+                                   ? tr(state.lang, Str::BeltpackGroupIsolatedHint)
+                                   : tr(state.lang, Str::BeltpackGroupSwitchLocked));
+            if (fonts.small) ImGui::PopFont();
+
+            if (tel.beltpack_allow_group_switch && !state.groups.empty()) {
+                ImGui::Dummy(ImVec2(0.0f, 8.0f));
+                const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                float px = p0.x;
+                float py = p0.y;
+                const float ph = 28.0f;
+                ImDrawList* gdl = ImGui::GetWindowDrawList();
+                if (fonts.small) ImGui::PushFont(fonts.small);
+
+                auto draw_bp_grp = [&](const char* id, const char* lbl, bool sel, uint8_t target_gid,
+                                       const ImVec4& col) {
+                    const ImVec2 tsz = ImGui::CalcTextSize(lbl);
+                    const float bw = tsz.x + 22.0f;
+                    if (px + bw > p0.x + iw && px > p0.x) {
+                        px = p0.x;
+                        py += ph + 6.0f;
+                    }
+                    ImGui::SetCursorScreenPos(ImVec2(px, py));
+                    if (ImGui::InvisibleButton(id, ImVec2(bw, ph))) {
+                        if (cbs.on_beltpack_join_group) cbs.on_beltpack_join_group(target_gid);
+                    }
+                    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    gdl->AddRectFilled(
+                        ImVec2(px, py), ImVec2(px + bw, py + ph),
+                        to_u32(sel ? col : ImVec4(col.x, col.y, col.z, 0.16f)), 8.0f);
+                    gdl->AddRect(ImVec2(px, py), ImVec2(px + bw, py + ph),
+                                 to_u32(sel ? col : ImVec4(col.x, col.y, col.z, 0.5f)), 8.0f);
+                    gdl->AddText(ImVec2(px + 11.0f, py + (ph - tsz.y) * 0.5f),
+                                 to_u32(sel ? ImVec4(1, 1, 1, 1) : col), lbl);
+                    px += bw + 6.0f;
+                };
+
+                draw_bp_grp("##bp_g_none", tr(state.lang, Str::LabelNoGroup),
+                            tel.beltpack_group_id == 0, 0, pal.text_secondary);
+                for (const auto& g : state.groups) {
+                    char gid_s[24];
+                    char glbl_s[48];
+                    std::snprintf(gid_s, sizeof(gid_s), "##bp_g_%u", unsigned(g.id));
+                    std::snprintf(glbl_s, sizeof(glbl_s), "%s (%u)", g.name, unsigned(g.member_count));
+                    draw_bp_grp(gid_s, glbl_s, tel.beltpack_group_id == g.id, g.id,
+                                group_accent_color(g.color_idx, pal));
+                }
+                if (fonts.small) ImGui::PopFont();
+                ImGui::SetCursorScreenPos(ImVec2(p0.x, py + ph));
+                ImGui::Dummy(ImVec2(iw, 2.0f));
+            }
+        }
+        end_studio_card();
+        ImGui::Dummy(ImVec2(0.0f, 14.0f));
+    }
 
     // 3. Main Beltpack PTT Deck
     if (begin_studio_card("##bp_ptt_card", ImVec2(content_w, 0.0f), pal, 20.0f, 14.0f, true)) {

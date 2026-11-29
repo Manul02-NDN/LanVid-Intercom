@@ -13,7 +13,12 @@ struct IntercomViewCallbacks {
     std::function<void(bool)> on_ptt_changed;
     std::function<void(bool)> on_latch_changed;
     std::function<void(bool)> on_all_call_changed;
-    std::function<void(LviPartylineGroup, bool)> on_group_talk_changed;
+    std::function<void(uint8_t, bool)> on_group_talk_changed;
+    std::function<void(const std::string&, uint8_t, bool)> on_create_group;
+    std::function<void(uint8_t, const std::string&, uint8_t, bool)> on_update_group;
+    std::function<void(uint8_t)> on_delete_group;
+    std::function<void(bool)> on_allow_client_group_switch_changed;
+    std::function<void(uint8_t)> on_beltpack_join_group;
     std::function<void()> on_trigger_chime;
     std::function<void(bool)> on_mic_mute_changed;
     std::function<void(bool)> on_listen_mute_changed;
@@ -32,7 +37,7 @@ struct IntercomViewCallbacks {
     std::function<void(uint32_t, bool)> on_channel_talk_changed;
     std::function<void(uint32_t, bool)> on_channel_momentary_changed;
     std::function<void(uint32_t, bool)> on_channel_listen_changed;
-    std::function<void(uint32_t, LviPartylineGroup)> on_channel_group_changed;
+    std::function<void(uint32_t, int)> on_channel_group_changed;
     std::function<void(uint32_t, const std::string&)> on_channel_rename;
     std::function<void(uint32_t, LviTallyState, bool)> on_channel_tally_changed;
 

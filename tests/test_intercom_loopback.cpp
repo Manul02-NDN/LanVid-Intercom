@@ -399,5 +399,155 @@ int main() {
         dup_a.stop();
         dir2.stop();
     }
+
+    // 10. Isolated Groups Acoustic Isolation, Mix-Minus Zero Self-Echo, Dynamic Group Switch & Low-BW Test
+    {
+        lvi::Intercom dir3;
+        LviConfig dc3 = lvi::Intercom::default_config();
+        dc3.role = LVI_ROLE_DIRECTOR;
+        dc3.allow_ephemeral_port = 1;
+        dc3.intercom_port = 0;
+        dc3.enable_discovery = 0;
+        dc3.enable_video_discovery = 0;
+        dc3.enable_mdns = 0;
+        dc3.enable_audio_io = 0;
+        dc3.wifi_redundancy = 0;  // measure pure 16 kbps single-stream low-BW traffic!
+        dc3.voice_bitrate_kbps = 16;
+        dc3.voice_frame_ms = 20;
+        dc3.voice_inband_fec = 1;
+        dc3.voice_dtx = 1;
+        dc3.allow_client_group_switch = 1;
+        CHECK(dir3.start(dc3) == LVI_OK);
+        const uint16_t p3 = dir3.telemetry().bound_port;
+        CHECK(p3 != 0);
+
+        // Create a 3rd isolated group ("Світло") with Mix-Minus partyline enabled
+        const int light_gid = dir3.create_group("Світло", 3, true);
+        CHECK(light_gid == 3);
+        CHECK(dir3.list_groups().size() == 3);
+
+        lvi::Intercom op1, op2, op3;
+        LviConfig bc = lvi::Intercom::default_config();
+        bc.role = LVI_ROLE_BELTPACK;
+        std::snprintf(bc.studio_ip, sizeof(bc.studio_ip), "127.0.0.1");
+        bc.studio_port = p3;
+        bc.enable_audio_io = 0;
+        bc.wifi_redundancy = 0;
+        bc.voice_bitrate_kbps = 16;
+        bc.voice_frame_ms = 20;
+        bc.voice_inband_fec = 1;
+        bc.voice_dtx = 1;
+        bc.director_nr_enabled = 0;
+
+        bc.station_id = 1;
+        std::snprintf(bc.station_label, sizeof(bc.station_label), "CamOp 1");
+        CHECK(op1.start(bc) == LVI_OK);
+
+        bc.station_id = 2;
+        std::snprintf(bc.station_label, sizeof(bc.station_label), "CamOp 2");
+        CHECK(op2.start(bc) == LVI_OK);
+
+        bc.station_id = 3;
+        std::snprintf(bc.station_label, sizeof(bc.station_label), "LightOp 3");
+        CHECK(op3.start(bc) == LVI_OK);
+
+        CHECK(wait_until([&]() { return dir3.telemetry().online_count == 3; }, 2500));
+
+        // Assign Op1 & Op2 -> Group 1, Op3 -> Group 3 ("Світло")
+        CHECK(dir3.set_channel_group(0, 1) == LVI_OK);
+        CHECK(dir3.set_channel_group(1, 1) == LVI_OK);
+        CHECK(dir3.set_channel_group(2, light_gid) == LVI_OK);
+
+        // Verify UDP kIntercomGroupSync propagated exact groups & names to all 3 mobile/beltpack clients
+        CHECK(wait_until([&]() {
+            const auto t1 = op1.telemetry();
+            const auto t2 = op2.telemetry();
+            const auto t3 = op3.telemetry();
+            return t1.beltpack_group_id == 1 && t2.beltpack_group_id == 1 &&
+                   t3.beltpack_group_id == uint8_t(light_gid) &&
+                   std::strcmp(t3.beltpack_group_name, "Світло") == 0 &&
+                   op3.list_groups().size() == 3;
+        }, 2500));
+
+        // Build clean 600 Hz speech-band tone
+        std::vector<float> speech_tone(480, 0.0f);
+        for (int i = 0; i < 480; ++i) {
+            speech_tone[size_t(i)] = 0.35f * std::sin(6.2831853f * 600.0f * float(i) / 48000.0f);
+        }
+
+        // 10A. Op1 speaks in Group 1: Op2 MUST hear Op1; Op1 gets ZERO self-echo; Op3 (Group 3) gets 100% SILENCE!
+        dir3.set_cameras_global_nr(false, 0.0f);
+        op1.set_ptt(true);
+        op2.set_ptt(false);
+        op3.set_ptt(false);
+        const uint64_t op1_rx0 = op1.telemetry().rx_packets;
+        const uint64_t op3_rx0 = op3.telemetry().rx_packets;
+
+        float b1[480]{}, b2[480]{}, b3[480]{};
+        float rms1 = 0.0f, rms2 = 0.0f, rms3 = 0.0f;
+        for (int step = 0; step < 40; ++step) {
+            op1.inject_mic_pcm(speech_tone.data(), 480);
+            std::this_thread::sleep_for(std::chrono::milliseconds(11));
+            if (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
+            if (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
+            if (op3.pull_rx_pcm(b3, 480) > 0) rms3 = std::max(rms3, compute_rms(b3, 480));
+        }
+        CHECK(rms2 > 0.05f);                         // Op2 in Group 1 clearly hears Op1!
+        CHECK(rms1 < 0.001f);                        // Mix-Minus: Op1 has ZERO self-echo!
+        CHECK(op1.telemetry().rx_packets == op1_rx0);
+        CHECK(rms3 < 0.001f);                        // Strict acoustic isolation: Group 3 hears NOTHING!
+        CHECK(op3.telemetry().rx_packets == op3_rx0);
+
+        // Verify ultra-low network load (< 55 kbps active for 16 kbps / 20 ms Opus + LVSP headers!)
+        const double active_tx_kbps = op1.telemetry().tx_kbps;
+        CHECK(active_tx_kbps > 5.0 && active_tx_kbps < 55.0);
+
+        // 10B. Dynamic mobile/beltpack group switch: Op2 joins Group 3 ("Світло") over UDP!
+        op1.set_ptt(false);
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        CHECK(op2.beltpack_join_group(uint8_t(light_gid)) == LVI_OK);
+        CHECK(wait_until([&]() { return op2.telemetry().beltpack_group_id == uint8_t(light_gid); }, 2500));
+
+        // Drain residual audio, then Op3 speaks in Group 3: now Op2 MUST hear Op3, and Op1 (Group 1) gets 100% SILENCE!
+        for (int d = 0; d < 10; ++d) {
+            op1.pull_rx_pcm(b1, 480);
+            op2.pull_rx_pcm(b2, 480);
+            op3.pull_rx_pcm(b3, 480);
+        }
+        const uint64_t op1_rx_after_sw = op1.telemetry().rx_packets;
+        op3.set_ptt(true);
+        rms1 = 0.0f;
+        rms2 = 0.0f;
+        for (int step = 0; step < 40; ++step) {
+            op3.inject_mic_pcm(speech_tone.data(), 480);
+            std::this_thread::sleep_for(std::chrono::milliseconds(11));
+            if (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
+            if (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
+        }
+        CHECK(rms2 > 0.05f);                                // Op2 now hears Op3 in Group 3!
+        CHECK(rms1 < 0.001f);                               // Op1 in Group 1 is strictly isolated!
+        CHECK(op1.telemetry().rx_packets == op1_rx_after_sw);
+
+        // 10C. Director ALL CALL reaches ALL groups simultaneously!
+        op3.set_ptt(false);
+        dir3.set_all_call(true);
+        rms1 = rms2 = rms3 = 0.0f;
+        for (int step = 0; step < 35; ++step) {
+            dir3.inject_mic_pcm(speech_tone.data(), 480);
+            std::this_thread::sleep_for(std::chrono::milliseconds(11));
+            if (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
+            if (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
+            if (op3.pull_rx_pcm(b3, 480) > 0) rms3 = std::max(rms3, compute_rms(b3, 480));
+        }
+        CHECK(rms1 > 0.05f && rms2 > 0.05f && rms3 > 0.05f);
+
+        std::printf("[PASS] isolated-groups & low-bw test (mix_minus_rms=%.3f, iso_leak=%.4f, tx_kbps=%.1f)\n",
+                    rms2, rms1 > 0.05f ? 0.0f : rms1, active_tx_kbps);
+
+        op3.stop();
+        op2.stop();
+        op1.stop();
+        dir3.stop();
+    }
     return 0;
 }

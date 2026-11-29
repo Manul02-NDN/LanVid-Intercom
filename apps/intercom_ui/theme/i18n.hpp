@@ -223,6 +223,31 @@ enum class Str {
     DockTalkingAllFmt,
     DockTalkingToFmt,
 
+    // Isolated Groups & Ultra-Low-BW Speech Profile
+    LabelIsolatedGroups,
+    BtnAddGroup,
+    ModalGroupsTitle,
+    ModalGroupsSubtitle,
+    LabelNewGroupName,
+    PlaceholderGroupName,
+    ToggleGroupPartyline,
+    BtnCreateGroup,
+    BtnDeleteGroup,
+    LabelNoGroup,
+    LabelNoGroupShort,
+    ToggleAllowClientGroupSwitch,
+    BeltpackGroupCardTitle,
+    BeltpackGroupIsolatedHint,
+    BeltpackGroupSwitchLocked,
+    ToastGroupCreated,
+    ToastGroupDeleted,
+    SectionVoiceCodec,
+    LabelVoiceBitrate,
+    LabelVoiceFrame,
+    ToggleVoiceFec,
+    ToggleVoiceDtx,
+    ToggleSpeechClarity,
+
     Count
 };
 

@@ -18,13 +18,33 @@ IntercomEngine::IntercomEngine() {
     director_nr_intensity_ = cfg_.director_nr_intensity;
     cameras_nr_enabled_ = (cfg_.cameras_nr_enabled != 0);
     cameras_nr_intensity_ = cfg_.cameras_nr_intensity;
+    allow_client_group_switch_ = (cfg_.allow_client_group_switch != 0);
+    voice_bitrate_kbps_ = cfg_.voice_bitrate_kbps;
+    voice_frame_ms_ = cfg_.voice_frame_ms;
+    voice_inband_fec_ = (cfg_.voice_inband_fec != 0);
+    voice_dtx_ = (cfg_.voice_dtx != 0);
+    speech_clarity_boost_ = (cfg_.speech_clarity_boost != 0);
     dsp_.set_noise_suppressor(director_nr_enabled_, director_nr_intensity_);
+    dsp_.set_speech_clarity(speech_clarity_boost_);
     fallback_rx_ns_.set_enabled(cameras_nr_enabled_);
     fallback_rx_ns_.set_intensity(cameras_nr_intensity_);
+    for (int g = 0; g < cfg_.group_count && g < LVI_MAX_GROUPS; ++g) {
+        const auto& src = cfg_.groups[g];
+        if (src.id >= 1 && src.id <= LVI_MAX_GROUPS) {
+            auto& dst = groups_[size_t(src.id - 1)];
+            dst.active = true;
+            dst.id = src.id;
+            dst.color_idx = src.color_idx % 8u;
+            dst.partyline_enabled = (src.partyline_enabled != 0);
+            dst.isolated = true;
+            dst.talk_active = false;
+            dst.name = src.name;
+        }
+    }
     for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
         slots_[i].camera_id = i + 1;
         slots_[i].label = cfg_.slot_labels[i];
-        slots_[i].group = LviPartylineGroup(cfg_.slot_groups[i]);
+        slots_[i].group = uint8_t(std::clamp(cfg_.slot_groups[i], 0, LVI_MAX_GROUPS));
         slots_[i].listen_from_op = true;
         slots_[i].nr_enabled = (cfg_.slot_nr_enabled[i] != 0);
         slots_[i].nr_intensity = cfg_.slot_nr_intensity[i];
@@ -83,11 +103,29 @@ void IntercomEngine::default_config(LviConfig& cfg) {
     cfg.cameras_nr_enabled = 1;
     cfg.cameras_nr_intensity = 0.50f;
 
+    cfg.voice_bitrate_kbps = 16;
+    cfg.voice_frame_ms = 20;
+    cfg.voice_inband_fec = 1;
+    cfg.voice_dtx = 0;
+    cfg.speech_clarity_boost = 1;
+    cfg.allow_client_group_switch = 1;
+    cfg.group_count = 2;
+    cfg.groups[0].id = 1;
+    cfg.groups[0].color_idx = 2;  // Purple
+    cfg.groups[0].partyline_enabled = 1;
+    cfg.groups[0].isolated = 1;
+    detail::copy_cstr(cfg.groups[0].name, "Group A");
+    cfg.groups[1].id = 2;
+    cfg.groups[1].color_idx = 3;  // Amber
+    cfg.groups[1].partyline_enabled = 1;
+    cfg.groups[1].isolated = 1;
+    detail::copy_cstr(cfg.groups[1].name, "Group B");
+
     for (int i = 0; i < LVI_MAX_CHANNELS; ++i) {
         char buf[32];
         std::snprintf(buf, sizeof(buf), "CAM %d", i + 1);
         detail::copy_cstr(cfg.slot_labels[i], buf);
-        cfg.slot_groups[i] = (i < 8) ? LVI_GROUP_A : LVI_GROUP_B;
+        cfg.slot_groups[i] = (i < 8) ? 1 : 2;
         cfg.slot_nr_enabled[i] = 1;
         cfg.slot_nr_intensity[i] = 0.50f;
         cfg.slot_nr_custom[i] = 0;
@@ -139,6 +177,63 @@ void IntercomEngine::on_sdk_vcfg(const LV_VideoConfigSync* cfg, void* user_data)
     }
 }
 
+void IntercomEngine::on_sdk_group_sync(const LV_IntercomGroupSync* gs, void* user_data) {
+    auto* self = static_cast<IntercomEngine*>(user_data);
+    if (!self || !gs) return;
+    const int32_t role = self->role_atomic_.load(std::memory_order_acquire);
+    if (role == LVI_ROLE_DIRECTOR) {
+        if ((gs->flags & LV_GROUP_SYNC_FLAG_FROM_CLIENT) == 0) return;
+        uint32_t changed_slot_cid = 0;
+        {
+            std::lock_guard<std::mutex> lk(self->state_mu_);
+            if (!self->allow_client_group_switch_) return;
+            const uint8_t req_gid = gs->assigned_group_id;
+            if (req_gid != 0 &&
+                (req_gid > LVI_MAX_GROUPS || !self->groups_[size_t(req_gid - 1)].active)) {
+                return;
+            }
+            for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
+                if (self->slots_[i].sdk_camera_id == gs->target_camera_id) {
+                    self->slots_[i].group = req_gid;
+                    changed_slot_cid = self->slots_[i].camera_id;
+                    self->sync_sdk_routing_locked();
+                    self->broadcast_group_sync_locked(0);
+                    break;
+                }
+            }
+        }
+        if (changed_slot_cid != 0) {
+            self->events_.emit(LVI_EVENT_GROUPS_CHANGED, LviState(self->state_.load()), LVI_OK,
+                               changed_slot_cid, "Station switched isolated group");
+        }
+    } else {
+        if ((gs->flags & LV_GROUP_SYNC_FLAG_FROM_CLIENT) != 0) return;
+        {
+            std::lock_guard<std::mutex> lk(self->state_mu_);
+            self->bp_group_id_ = gs->assigned_group_id;
+            self->bp_allow_group_switch_ = (gs->flags & LV_GROUP_SYNC_FLAG_ALLOW_SWITCH) != 0;
+            self->bp_group_partyline_ = (gs->flags & LV_GROUP_SYNC_FLAG_PARTYLINE) != 0;
+            self->bp_groups_.clear();
+            const int cnt = std::min<int>(int(gs->group_count), LVI_MAX_GROUPS);
+            for (int i = 0; i < cnt; ++i) {
+                if (gs->groups[i].id == 0) continue;
+                LviGroupInfo gi{};
+                gi.id = gs->groups[i].id;
+                gi.color_idx = gs->groups[i].color_idx % 8u;
+                gi.partyline_enabled =
+                    (gi.id == gs->assigned_group_id) ? (self->bp_group_partyline_ ? 1 : 0) : 1;
+                gi.isolated = 1;
+                gi.member_count = gs->groups[i].member_count;
+                gi.speaking_count = gs->groups[i].speaking_count;
+                detail::copy_cstr(gi.name, gs->groups[i].name);
+                self->bp_groups_.push_back(gi);
+            }
+        }
+        self->events_.emit(LVI_EVENT_GROUPS_CHANGED, LviState(self->state_.load()), LVI_OK, 0,
+                           "Isolated groups updated from Director");
+    }
+}
+
 LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
     std::lock_guard<std::mutex> lk(api_mu_);
     if (running_.load(std::memory_order_acquire)) return LVI_ERR_ALREADY_RUNNING;
@@ -179,20 +274,30 @@ LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
     cfg_.cameras_nr_intensity = std::clamp(cfg_.cameras_nr_intensity, 0.0f, 1.0f);
     cfg_.wifi_stagger_us = std::clamp<uint32_t>(cfg_.wifi_stagger_us ? cfg_.wifi_stagger_us : 1500u,
                                                 250u, 10000u);
+    cfg_.voice_bitrate_kbps =
+        std::clamp(cfg_.voice_bitrate_kbps > 0 ? cfg_.voice_bitrate_kbps : 16, 8, 64);
+    cfg_.voice_frame_ms = (cfg_.voice_frame_ms == 10) ? 10 : 20;
 
     dsp_.reset();
     dsp_.set_mic_gain(cfg_.mic_gain);
     dsp_.set_noise_gate(cfg_.noise_gate_enabled != 0, cfg_.noise_gate_db);
     dsp_.set_noise_suppressor(cfg_.director_nr_enabled != 0, cfg_.director_nr_intensity);
+    dsp_.set_speech_clarity(cfg_.speech_clarity_boost != 0);
     role_atomic_.store(cfg_.role, std::memory_order_release);
+
+    {
+        std::lock_guard<std::mutex> mlk(mix_mu_);
+        director_tx_fifo_.clear();
+        director_rx_ring_.clear();
+        director_sidetone_fifo_.clear();
+        slot_tx_active_.fill(false);
+    }
 
     {
         std::lock_guard<std::mutex> slk(state_mu_);
         ptt_held_ = false;
         latch_active_ = false;
         all_call_ = false;
-        group_a_talk_ = false;
-        group_b_talk_ = false;
         mic_muted_ = (cfg_.mic_muted != 0);
         listen_muted_ = (cfg_.listen_muted != 0);
         exclusive_pgm_tally_ = (cfg_.exclusive_pgm_tally != 0);
@@ -203,13 +308,42 @@ LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
         director_nr_intensity_ = cfg_.director_nr_intensity;
         cameras_nr_enabled_ = (cfg_.cameras_nr_enabled != 0);
         cameras_nr_intensity_ = cfg_.cameras_nr_intensity;
+        voice_bitrate_kbps_ = cfg_.voice_bitrate_kbps;
+        voice_frame_ms_ = cfg_.voice_frame_ms;
+        voice_inband_fec_ = (cfg_.voice_inband_fec != 0);
+        voice_dtx_ = (cfg_.voice_dtx != 0);
+        speech_clarity_boost_ = (cfg_.speech_clarity_boost != 0);
+        allow_client_group_switch_ = (cfg_.allow_client_group_switch != 0);
+        group_sync_rev_ = 1;
+
+        for (auto& g : groups_) g = GroupSlot{};
+        const int gcnt = std::clamp(cfg_.group_count, 0, LVI_MAX_GROUPS);
+        for (int i = 0; i < gcnt; ++i) {
+            const auto& src = cfg_.groups[i];
+            if (src.id < 1 || src.id > LVI_MAX_GROUPS) continue;
+            auto& dst = groups_[size_t(src.id - 1)];
+            dst.active = true;
+            dst.id = src.id;
+            dst.color_idx = src.color_idx % 8u;
+            dst.partyline_enabled = (src.partyline_enabled != 0);
+            dst.isolated = true;
+            dst.talk_active = false;
+            dst.name = src.name[0] ? src.name : ("Group " + std::to_string(src.id));
+        }
+
         bp_tally_ = LVI_TALLY_STANDBY;
         bp_rec_trigger_ = false;
         bp_tally_rev_ = 0;
         bp_assigned_label_ = cfg_.station_label;
+        bp_group_id_ = 0;
+        bp_allow_group_switch_ = true;
+        bp_group_partyline_ = false;
+        bp_groups_.clear();
         rate_last_us_ = detail::now_steady_us();
-        rate_prev_tx_pkts_ = 0;
-        rate_prev_rx_pkts_ = 0;
+        rate_prev_tx_bytes_ = 0;
+        rate_prev_rx_bytes_ = 0;
+        fec_recovered_ = 0;
+        plc_concealed_ = 0;
         tx_kbps_ = 0.0;
         rx_kbps_ = 0.0;
 #ifdef LV_HAVE_PER_CAMERA_INTERCOM_RX
@@ -233,7 +367,8 @@ LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
             s.custom_label = s.label_customized ? cfg_lbl : std::string();
             s.remote_label.clear();
             s.label = cfg_lbl;
-            s.group = LviPartylineGroup(std::clamp(cfg_.slot_groups[i], 0, 2));
+            const int req_g = std::clamp(cfg_.slot_groups[i], 0, LVI_MAX_GROUPS);
+            s.group = (req_g >= 1 && groups_[size_t(req_g - 1)].active) ? uint8_t(req_g) : 0;
             s.listen_from_op = true;
             s.nr_custom = (cfg_.slot_nr_custom[i] != 0);
             s.nr_enabled = s.nr_custom ? (cfg_.slot_nr_enabled[i] != 0) : cameras_nr_enabled_;
@@ -254,6 +389,7 @@ LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
     }
     listen_muted_atomic_.store(cfg_.listen_muted != 0, std::memory_order_relaxed);
     rx_volume_atomic_.store(cfg_.rx_volume, std::memory_order_relaxed);
+    sidetone_gain_atomic_.store(cfg_.sidetone_gain, std::memory_order_relaxed);
     tx_peak_dbfs_.store(-120.0f, std::memory_order_relaxed);
     rx_peak_dbfs_.store(-120.0f, std::memory_order_relaxed);
 
@@ -300,6 +436,11 @@ LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
     }
 
     lv_tally_intercom_set_wifi_redundancy(h, cfg_.wifi_redundancy ? 1 : 0, cfg_.wifi_stagger_us);
+#ifdef LV_HAVE_INTERCOM_GROUPS_V2
+    lv_intercom_set_voice_profile(h, cfg_.voice_bitrate_kbps * 1000, cfg_.voice_frame_ms,
+                                  cfg_.voice_inband_fec ? 1 : 0, cfg_.voice_dtx ? 1 : 0);
+    lv_intercom_set_group_sync_callback(h, &IntercomEngine::on_sdk_group_sync, this);
+#endif
 
     {
         std::unique_lock<std::shared_mutex> slk(sdk_mu_);
@@ -337,6 +478,17 @@ LviErrorCode IntercomEngine::start(const LviConfig& cfg) {
     if (cfg_.enable_audio_io) {
         std::lock_guard<std::mutex> alk(audio_mu_);
         start_audio_locked();
+    }
+
+    {
+        std::lock_guard<std::mutex> mlk(mix_mu_);
+        director_tx_fifo_.clear();
+        director_rx_ring_.clear();
+        director_sidetone_fifo_.clear();
+        director_tx_primed_ = false;
+        director_rx_primed_ = false;
+        director_rx_idle_ticks_ = 0;
+        slot_tx_active_.fill(false);
     }
 
     start_time_us_.store(detail::now_steady_us(), std::memory_order_relaxed);
@@ -404,6 +556,24 @@ LviConfig IntercomEngine::config() const {
     out.director_nr_intensity = director_nr_intensity_;
     out.cameras_nr_enabled = cameras_nr_enabled_ ? 1 : 0;
     out.cameras_nr_intensity = cameras_nr_intensity_;
+    out.voice_bitrate_kbps = voice_bitrate_kbps_;
+    out.voice_frame_ms = voice_frame_ms_;
+    out.voice_inband_fec = voice_inband_fec_ ? 1 : 0;
+    out.voice_dtx = voice_dtx_ ? 1 : 0;
+    out.speech_clarity_boost = speech_clarity_boost_ ? 1 : 0;
+    out.allow_client_group_switch = allow_client_group_switch_ ? 1 : 0;
+    out.group_count = 0;
+    std::memset(out.groups, 0, sizeof(out.groups));
+    for (const auto& g : groups_) {
+        if (!g.active || out.group_count >= LVI_MAX_GROUPS) continue;
+        auto& dst = out.groups[out.group_count++];
+        dst.id = g.id;
+        dst.color_idx = g.color_idx;
+        dst.partyline_enabled = g.partyline_enabled ? 1 : 0;
+        dst.isolated = 1;
+        dst.talk_active = g.talk_active ? 1 : 0;
+        detail::copy_cstr(dst.name, g.name);
+    }
     return out;
 }
 
@@ -432,7 +602,15 @@ bool IntercomEngine::compute_effective_talk_locked(bool& out_effective_all_call)
         return ptt_held_ || latch_active_;
     }
 
-    bool any_channel_route = all_call_ || group_a_talk_ || group_b_talk_;
+    bool any_channel_route = all_call_;
+    if (!any_channel_route) {
+        for (const auto& g : groups_) {
+            if (g.active && g.talk_active) {
+                any_channel_route = true;
+                break;
+            }
+        }
+    }
     if (!any_channel_route) {
         for (const auto& s : slots_) {
             if (s.talk_latched || s.talk_momentary) {
@@ -442,12 +620,59 @@ bool IntercomEngine::compute_effective_talk_locked(bool& out_effective_all_call)
         }
     }
 
-    // Pressing Master PTT or Latch with no individual channel selected broadcasts All Call automatically.
+    // Pressing Master PTT or Latch with no individual channel/group selected broadcasts All Call.
     if ((ptt_held_ || latch_active_) && !any_channel_route) {
         out_effective_all_call = true;
         return true;
     }
     return any_channel_route || ptt_held_ || latch_active_;
+}
+
+void IntercomEngine::broadcast_group_sync_locked(uint32_t only_camera_id) {
+#ifdef LV_HAVE_INTERCOM_GROUPS_V2
+    if (cfg_.role != LVI_ROLE_DIRECTOR) return;
+    std::shared_lock<std::shared_mutex> slk(sdk_mu_);
+    if (!sdk_handle_) return;
+
+    LV_IntercomGroupSync base{};
+    base.revision = ++group_sync_rev_;
+    base.flags = allow_client_group_switch_ ? LV_GROUP_SYNC_FLAG_ALLOW_SWITCH : 0;
+    base.group_count = 0;
+
+    for (const auto& g : groups_) {
+        if (!g.active || base.group_count >= LV_MAX_INTERCOM_GROUPS) continue;
+        auto& dst = base.groups[base.group_count++];
+        dst.id = g.id;
+        dst.color_idx = g.color_idx;
+        uint8_t members = 0;
+        uint8_t speaking = 0;
+        for (const auto& s : slots_) {
+            if (s.online && s.group == g.id) {
+                ++members;
+                if (s.operator_speaking) ++speaking;
+            }
+        }
+        dst.member_count = members;
+        dst.speaking_count = speaking;
+        detail::copy_cstr(dst.name, g.name);
+    }
+
+    for (const auto& s : slots_) {
+        if (s.sdk_camera_id == 0) continue;
+        if (only_camera_id != 0 && s.sdk_camera_id != only_camera_id) continue;
+        LV_IntercomGroupSync pkt = base;
+        pkt.target_camera_id = s.sdk_camera_id;
+        pkt.assigned_group_id = s.group;
+        if (s.group >= 1 && s.group <= LVI_MAX_GROUPS &&
+            groups_[size_t(s.group - 1)].active &&
+            groups_[size_t(s.group - 1)].partyline_enabled) {
+            pkt.flags |= LV_GROUP_SYNC_FLAG_PARTYLINE;
+        }
+        lv_intercom_set_group_sync(sdk_handle_, s.sdk_camera_id, &pkt);
+    }
+#else
+    (void)only_camera_id;
+#endif
 }
 
 void IntercomEngine::sync_sdk_routing_locked() {
@@ -462,19 +687,17 @@ void IntercomEngine::sync_sdk_routing_locked() {
     const bool tx_open = eff_talk || chime;
 
     if (cfg_.role == LVI_ROLE_DIRECTOR) {
-        // When chime triggers with no explicit route selected, send chime as All Call so everyone hears it.
         const bool send_all_call = eff_all_call || (chime && !eff_talk);
         lv_tally_intercom_set_camera_intercom(sdk_handle_, 0, send_all_call ? 1 : 0, 1,
                                               send_all_call ? 1 : 0);
-        // IMPORTANT: Only push per-camera routing for REAL bound cameras (`sdk_camera_id != 0`)!
-        // Never pre-allocate dummy 1..16 slots in LanVidSDK, because iOS/Android LanVid Camera
-        // uses random camera_id values in [1000..999999] and needs free SDK slots to register.
         for (const auto& s : slots_) {
             if (s.sdk_camera_id == 0) continue;
+            const bool group_talk =
+                (s.group >= 1 && s.group <= LVI_MAX_GROUPS &&
+                 groups_[size_t(s.group - 1)].active &&
+                 groups_[size_t(s.group - 1)].talk_active);
             const bool slot_talk =
-                tx_open &&
-                (send_all_call || (group_a_talk_ && s.group == LVI_GROUP_A) ||
-                 (group_b_talk_ && s.group == LVI_GROUP_B) || s.talk_latched || s.talk_momentary);
+                tx_open && (send_all_call || group_talk || s.talk_latched || s.talk_momentary);
             lv_tally_intercom_set_camera_intercom(sdk_handle_, s.sdk_camera_id, slot_talk ? 1 : 0,
                                                   s.listen_from_op ? 1 : 0, send_all_call ? 1 : 0);
         }
@@ -484,8 +707,183 @@ void IntercomEngine::sync_sdk_routing_locked() {
                           sidetone_gain_);
 }
 
+void IntercomEngine::process_director_audio_tick() {
+#if defined(LV_HAVE_PER_CAMERA_INTERCOM_RX) && defined(LV_HAVE_INTERCOM_GROUPS_V2)
+    if (role_atomic_.load(std::memory_order_acquire) != LVI_ROLE_DIRECTOR) return;
+
+    constexpr int kTickSamples = 480;  // 10 ms @ 48 kHz mono
+
+    // 1. Snapshot routing table cleanly under state_mu_ (no SDK or DSP work while holding state_mu_)
+    uint32_t sdk_cid[LVI_MAX_CHANNELS]{};
+    bool listen[LVI_MAX_CHANNELS]{};
+    uint8_t group_id[LVI_MAX_CHANNELS]{};
+    bool dir_talk_to_slot[LVI_MAX_CHANNELS]{};
+    bool group_partyline[LVI_MAX_GROUPS + 1]{};
+    bool eff_all_call = false;
+    {
+        std::lock_guard<std::mutex> stlk(state_mu_);
+        const bool eff_talk = compute_effective_talk_locked(eff_all_call);
+        const bool chime = dsp_.is_chime_active();
+        const bool tx_open = eff_talk || chime;
+        const bool send_all_call = eff_all_call || (chime && !eff_talk);
+        eff_all_call = send_all_call;
+        for (int g = 0; g < LVI_MAX_GROUPS; ++g) {
+            if (groups_[size_t(g)].active && groups_[size_t(g)].partyline_enabled) {
+                group_partyline[g + 1] = true;
+            }
+        }
+        for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
+            const auto& s = slots_[i];
+            sdk_cid[i] = s.sdk_camera_id;
+            listen[i] = s.listen_from_op;
+            group_id[i] = s.group;
+            const bool gtalk = (s.group >= 1 && s.group <= LVI_MAX_GROUPS &&
+                                groups_[size_t(s.group - 1)].active &&
+                                groups_[size_t(s.group - 1)].talk_active);
+            dir_talk_to_slot[i] =
+                tx_open && (send_all_call || gtalk || s.talk_latched || s.talk_momentary);
+        }
+    }
+
+    // 2. Pull per-camera PCM -> per-camera STFT NR -> Director downmix + Isolated Mix-Minus TX
+    float cam_buf[LVI_MAX_CHANNELS][kTickSamples];
+    bool cam_active[LVI_MAX_CHANNELS]{};
+    float dir_tx[kTickSamples]{};
+    float dir_rx[kTickSamples]{};
+    float downlink[kTickSamples]{};
+    bool any_dir_rx = false;
+    bool dir_has_audio = false;
+    const bool talk_or_chime_open =
+        effective_talk_atomic_.load(std::memory_order_acquire) || dsp_.is_chime_active();
+
+    std::lock_guard<std::mutex> mlk(mix_mu_);
+    // Smooth 10 ms phase-jitter cushion on director_tx_fifo_ (prime at 20 ms = 960 samples before
+    // draining 480/tick). Never zero-pad partial remainders while PTT is held!
+    if (director_tx_fifo_.size() > 2400) {
+        while (director_tx_fifo_.size() > 960) director_tx_fifo_.pop_front();
+    }
+    if (!director_tx_primed_) {
+        if (int(director_tx_fifo_.size()) >= (kTickSamples * 2) ||
+            (!talk_or_chime_open && !director_tx_fifo_.empty())) {
+            director_tx_primed_ = true;
+        }
+    }
+    if (director_tx_primed_) {
+        if (int(director_tx_fifo_.size()) >= kTickSamples) {
+            for (int i = 0; i < kTickSamples; ++i) {
+                dir_tx[i] = director_tx_fifo_.front();
+                director_tx_fifo_.pop_front();
+            }
+            dir_has_audio = true;
+        } else if (!talk_or_chime_open) {
+            if (!director_tx_fifo_.empty()) {
+                // End-of-talk tail flush once PTT/chime stops
+                const int take = int(director_tx_fifo_.size());
+                for (int i = 0; i < take; ++i) {
+                    dir_tx[i] = director_tx_fifo_.front();
+                    director_tx_fifo_.pop_front();
+                }
+                dir_has_audio = true;
+            }
+            director_tx_primed_ = false;
+        }
+    }
+
+    std::shared_lock<std::shared_mutex> slk(sdk_mu_);
+    if (!sdk_handle_) return;
+
+    for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
+        if (sdk_cid[i] == 0) {
+            cam_ns_tail_[i] = 0;
+            cam_ns_[i].clear_reduction_meter();
+            slot_post_nr_peak_atomic_[i].store(-120.0f, std::memory_order_relaxed);
+            continue;
+        }
+        std::memset(cam_buf[i], 0, sizeof(cam_buf[i]));
+        const int got = lv_intercom_pull_camera_rx_pcm(sdk_handle_, sdk_cid[i], cam_buf[i], kTickSamples);
+        if (got > 0) {
+            cam_ns_tail_[i] = SpectralNoiseSuppressor::kFftSize;
+            cam_ns_[i].process(cam_buf[i], kTickSamples);
+            cam_active[i] = true;
+            float cam_pk = 0.0f;
+            for (int k = 0; k < kTickSamples; ++k) cam_pk = std::max(cam_pk, std::fabs(cam_buf[i][k]));
+            slot_post_nr_peak_atomic_[i].store(detail::linear_to_dbfs(cam_pk), std::memory_order_relaxed);
+            if (listen[i]) {
+                for (int k = 0; k < kTickSamples; ++k) dir_rx[k] += cam_buf[i][k];
+                any_dir_rx = true;
+            }
+        } else if (cam_ns_tail_[i] > 0) {
+            cam_ns_[i].process(cam_buf[i], kTickSamples);
+            cam_ns_tail_[i] = std::max(0, cam_ns_tail_[i] - kTickSamples);
+            cam_active[i] = true;
+            if (listen[i]) {
+                for (int k = 0; k < kTickSamples; ++k) dir_rx[k] += cam_buf[i][k];
+                any_dir_rx = true;
+            }
+        } else {
+            cam_ns_[i].clear_reduction_meter();
+            slot_post_nr_peak_atomic_[i].store(-120.0f, std::memory_order_relaxed);
+        }
+    }
+
+    if (any_dir_rx) {
+        director_rx_idle_ticks_ = 0;
+        for (int k = 0; k < kTickSamples; ++k) {
+            director_rx_ring_.push_back(std::clamp(dir_rx[k], -1.0f, 1.0f));
+        }
+        if (director_rx_ring_.size() > 2880) {
+            while (director_rx_ring_.size() > 1440) director_rx_ring_.pop_front();
+        }
+    } else if (director_rx_idle_ticks_ < 10) {
+        ++director_rx_idle_ticks_;
+    }
+
+    // Isolated per-camera Mix-Minus downlink: each station hears ONLY Director (when routed) +
+    // OTHER stations (k != j) inside the EXACT SAME isolated group (group_id[k] == group_id[j] >= 1).
+    for (uint32_t j = 0; j < LVI_MAX_CHANNELS; ++j) {
+        if (sdk_cid[j] == 0) {
+            slot_tx_active_[j] = false;
+            continue;
+        }
+        const bool dir_to_j = dir_has_audio && dir_talk_to_slot[j];
+        bool peer_to_j = false;
+        std::memset(downlink, 0, sizeof(downlink));
+
+        const uint8_t gj = group_id[j];
+        if (gj >= 1 && gj <= LVI_MAX_GROUPS && group_partyline[gj]) {
+            for (uint32_t k = 0; k < LVI_MAX_CHANNELS; ++k) {
+                if (k == j || !cam_active[k] || group_id[k] != gj) continue;
+                for (int s = 0; s < kTickSamples; ++s) downlink[s] += cam_buf[k][s];
+                peer_to_j = true;
+            }
+        }
+        if (dir_to_j) {
+            for (int s = 0; s < kTickSamples; ++s) downlink[s] += dir_tx[s];
+        }
+
+        if (dir_to_j || peer_to_j) {
+            for (int s = 0; s < kTickSamples; ++s) {
+                float v = downlink[s];
+                if (v > 0.94f) v = 0.94f + 0.06f * std::tanh((v - 0.94f) * 8.0f);
+                else if (v < -0.94f) v = -0.94f + 0.06f * std::tanh((v + 0.94f) * 8.0f);
+                downlink[s] = std::clamp(v, -1.0f, 1.0f);
+            }
+            lv_intercom_send_camera_pcm(sdk_handle_, sdk_cid[j], downlink, kTickSamples,
+                                        dir_to_j ? 1 : 0, eff_all_call ? 1 : 0);
+            slot_tx_active_[j] = true;
+        } else if (slot_tx_active_[j] && !dir_talk_to_slot[j]) {
+            // Only flush the trailing 10 ms half-frame AFTER Director actually stops talking
+            // (never inject zero silence mid-sentence due to a 1-tick mic phase jitter!).
+            lv_intercom_send_camera_pcm(sdk_handle_, sdk_cid[j], downlink, kTickSamples, 0, 0);
+            slot_tx_active_[j] = false;
+        }
+    }
+#endif
+}
+
 void IntercomEngine::poll_loop() {
     uint64_t last_chime_push_us = detail::now_steady_us();
+    uint64_t last_mix_tick_us = detail::now_steady_us();
     std::array<bool, LVI_MAX_CHANNELS> prev_online{};
 
     while (!stop_poll_.load(std::memory_order_acquire)) {
@@ -508,9 +906,17 @@ void IntercomEngine::poll_loop() {
             last_chime_push_us = now;
             float chime_buf[IDuplexAudioIo::kFrameSamples]{};
             if (dsp_.synthesize_chime_only(chime_buf, IDuplexAudioIo::kFrameSamples)) {
-                std::shared_lock<std::shared_mutex> slk(sdk_mu_);
-                if (sdk_handle_) {
-                    lv_intercom_push_mic_pcm(sdk_handle_, chime_buf, IDuplexAudioIo::kFrameSamples);
+                if (role_atomic_.load(std::memory_order_acquire) == LVI_ROLE_DIRECTOR) {
+                    std::lock_guard<std::mutex> mlk(mix_mu_);
+                    for (int i = 0; i < IDuplexAudioIo::kFrameSamples; ++i) {
+                        director_tx_fifo_.push_back(chime_buf[i]);
+                    }
+                    while (director_tx_fifo_.size() > 9600) director_tx_fifo_.pop_front();
+                } else {
+                    std::shared_lock<std::shared_mutex> slk(sdk_mu_);
+                    if (sdk_handle_) {
+                        lv_intercom_push_mic_pcm(sdk_handle_, chime_buf, IDuplexAudioIo::kFrameSamples);
+                    }
                 }
             }
             if (!dsp_.is_chime_active()) {
@@ -519,15 +925,43 @@ void IntercomEngine::poll_loop() {
             }
         }
 
-        // Sync Director camera/operator slots & compute live kbps telemetry (~10 Hz)
+        // Unified 10.000 ms drift-free Director Audio Matrix & Isolated Group Mix-Minus Relay
+        if (role_atomic_.load(std::memory_order_acquire) == LVI_ROLE_DIRECTOR) {
+            if (now > last_mix_tick_us && (now - last_mix_tick_us) > 60'000ull) {
+                last_mix_tick_us = now - 10'000ull;  // clamp after OS sleep / stall
+            }
+            int ticks = 0;
+            while (now >= last_mix_tick_us + 10'000ull && ticks < 4) {
+                last_mix_tick_us += 10'000ull;  // exact 10.000 ms accumulator -> 48.000 kHz zero drift!
+                process_director_audio_tick();
+                ++ticks;
+            }
+            // Also drain immediately if headless tests inject > 3 frames in a tight burst
+            if (ticks == 0) {
+                bool burst_pending = false;
+                {
+                    std::lock_guard<std::mutex> mlk(mix_mu_);
+                    burst_pending = (director_tx_fifo_.size() >= 1440);
+                }
+                if (burst_pending) {
+                    process_director_audio_tick();
+                }
+            }
+        }
+
+        // Sync Director camera/operator slots & compute exact measured kbps telemetry (~10 Hz)
         if (now - rate_last_us_ >= 100'000ull) {
             LV_IntercomStats stats{};
+            LV_IntercomVoiceMetrics vm{};
             LV_StudioCameraInfo raw_cams[LVI_MAX_CHANNELS]{};
             int cam_count = 0;
             {
                 std::shared_lock<std::shared_mutex> slk(sdk_mu_);
                 if (sdk_handle_) {
                     lv_tally_intercom_get_stats(sdk_handle_, &stats);
+#ifdef LV_HAVE_INTERCOM_GROUPS_V2
+                    lv_intercom_get_voice_metrics(sdk_handle_, &vm);
+#endif
                     if (cfg_.role == LVI_ROLE_DIRECTOR) {
                         cam_count = lv_tally_intercom_list_cameras(sdk_handle_, raw_cams, LVI_MAX_CHANNELS);
                     }
@@ -538,16 +972,16 @@ void IntercomEngine::poll_loop() {
             {
                 std::lock_guard<std::mutex> stlk(state_mu_);
                 const double dt_s = std::max(0.05, double(now - rate_last_us_) / 1'000'000.0);
-                const uint64_t dtx =
-                    (stats.tx_packets >= rate_prev_tx_pkts_) ? (stats.tx_packets - rate_prev_tx_pkts_) : 0;
-                const uint64_t drx =
-                    (stats.rx_packets >= rate_prev_rx_pkts_) ? (stats.rx_packets - rate_prev_rx_pkts_) : 0;
-                // 48 kbps Opus = ~60 B payload + 44 B LVSP/Intercom header = ~104 B/pkt (~832 bits)
-                constexpr double kBitsPerVoicePkt = 832.0;
-                tx_kbps_ = (double(dtx) * kBitsPerVoicePkt) / (dt_s * 1000.0);
-                rx_kbps_ = (double(drx) * kBitsPerVoicePkt) / (dt_s * 1000.0);
-                rate_prev_tx_pkts_ = stats.tx_packets;
-                rate_prev_rx_pkts_ = stats.rx_packets;
+                const uint64_t dtx_b =
+                    (vm.tx_bytes >= rate_prev_tx_bytes_) ? (vm.tx_bytes - rate_prev_tx_bytes_) : 0;
+                const uint64_t drx_b =
+                    (vm.rx_bytes >= rate_prev_rx_bytes_) ? (vm.rx_bytes - rate_prev_rx_bytes_) : 0;
+                tx_kbps_ = (double(dtx_b) * 8.0) / (dt_s * 1000.0);
+                rx_kbps_ = (double(drx_b) * 8.0) / (dt_s * 1000.0);
+                rate_prev_tx_bytes_ = vm.tx_bytes;
+                rate_prev_rx_bytes_ = vm.rx_bytes;
+                fec_recovered_ = vm.fec_recovered;
+                plc_concealed_ = vm.plc_concealed;
                 rate_last_us_ = now;
 
                 if (cfg_.role == LVI_ROLE_DIRECTOR) {
@@ -632,6 +1066,7 @@ void IntercomEngine::poll_loop() {
                     }
                     if (any_newly_bound) {
                         sync_sdk_routing_locked();
+                        broadcast_group_sync_locked(0);
                         std::shared_lock<std::shared_mutex> slk(sdk_mu_);
                         if (sdk_handle_) {
                             for (const auto& s : slots_) {
@@ -666,7 +1101,7 @@ void IntercomEngine::poll_loop() {
             }
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
 }
 
@@ -732,6 +1167,7 @@ void IntercomEngine::set_sidetone_gain(float gain) {
         std::lock_guard<std::mutex> lk(api_mu_);
         cfg_.sidetone_gain = g;
     }
+    sidetone_gain_atomic_.store(g, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(state_mu_);
     sidetone_gain_ = g;
     sync_sdk_routing_locked();
@@ -879,10 +1315,190 @@ void IntercomEngine::set_all_call(bool enabled) {
 }
 
 void IntercomEngine::set_partyline_talk(LviPartylineGroup group, bool enabled) {
+    if (group == LVI_GROUP_NONE) return;
+    set_group_talk(uint8_t(group), enabled);
+}
+
+std::vector<LviGroupInfo> IntercomEngine::list_groups() const {
     std::lock_guard<std::mutex> lk(state_mu_);
-    if (group == LVI_GROUP_A) group_a_talk_ = enabled;
-    else if (group == LVI_GROUP_B) group_b_talk_ = enabled;
+    if (role_atomic_.load(std::memory_order_acquire) == LVI_ROLE_BELTPACK) {
+        return bp_groups_;
+    }
+    std::vector<LviGroupInfo> out;
+    for (const auto& g : groups_) {
+        if (!g.active) continue;
+        LviGroupInfo info{};
+        info.id = g.id;
+        info.color_idx = g.color_idx;
+        info.partyline_enabled = g.partyline_enabled ? 1 : 0;
+        info.isolated = 1;
+        info.talk_active = g.talk_active ? 1 : 0;
+        uint8_t mc = 0;
+        uint8_t sc = 0;
+        for (const auto& s : slots_) {
+            if (s.group == g.id) {
+                ++mc;
+                if (s.online && s.operator_speaking) ++sc;
+            }
+        }
+        info.member_count = mc;
+        info.speaking_count = sc;
+        detail::copy_cstr(info.name, g.name);
+        out.push_back(info);
+    }
+    return out;
+}
+
+int IntercomEngine::create_group(const std::string& name, uint8_t color_idx,
+                                 bool partyline_enabled) {
+    int created_id = LVI_ERR_INVALID_ARG;
+    {
+        std::lock_guard<std::mutex> alk(api_mu_);
+        std::lock_guard<std::mutex> slk(state_mu_);
+        for (uint8_t idx = 0; idx < LVI_MAX_GROUPS; ++idx) {
+            if (!groups_[idx].active) {
+                auto& g = groups_[idx];
+                g.active = true;
+                g.id = uint8_t(idx + 1);
+                g.color_idx = color_idx % 8u;
+                g.partyline_enabled = partyline_enabled;
+                g.isolated = true;
+                g.talk_active = false;
+                g.name = name.empty() ? ("Group " + std::to_string(g.id)) : name.substr(0, 23);
+                created_id = int(g.id);
+                // Keep cfg_ mirrored
+                cfg_.group_count = 0;
+                std::memset(cfg_.groups, 0, sizeof(cfg_.groups));
+                for (const auto& gs : groups_) {
+                    if (!gs.active || cfg_.group_count >= LVI_MAX_GROUPS) continue;
+                    auto& dst = cfg_.groups[cfg_.group_count++];
+                    dst.id = gs.id;
+                    dst.color_idx = gs.color_idx;
+                    dst.partyline_enabled = gs.partyline_enabled ? 1 : 0;
+                    dst.isolated = 1;
+                    detail::copy_cstr(dst.name, gs.name);
+                }
+                broadcast_group_sync_locked(0);
+                break;
+            }
+        }
+    }
+    if (created_id > 0) {
+        events_.emit(LVI_EVENT_GROUPS_CHANGED, LviState(state_.load()), LVI_OK,
+                     uint32_t(created_id), "Isolated group created");
+    }
+    return created_id;
+}
+
+LviErrorCode IntercomEngine::update_group(uint8_t group_id, const std::string& name,
+                                          uint8_t color_idx, bool partyline_enabled) {
+    if (group_id < 1 || group_id > LVI_MAX_GROUPS) return LVI_ERR_INVALID_ARG;
+    {
+        std::lock_guard<std::mutex> alk(api_mu_);
+        std::lock_guard<std::mutex> slk(state_mu_);
+        auto& g = groups_[size_t(group_id - 1)];
+        if (!g.active) return LVI_ERR_INVALID_ARG;
+        if (!name.empty()) g.name = name.substr(0, 23);
+        g.color_idx = color_idx % 8u;
+        g.partyline_enabled = partyline_enabled;
+        cfg_.group_count = 0;
+        std::memset(cfg_.groups, 0, sizeof(cfg_.groups));
+        for (const auto& gs : groups_) {
+            if (!gs.active || cfg_.group_count >= LVI_MAX_GROUPS) continue;
+            auto& dst = cfg_.groups[cfg_.group_count++];
+            dst.id = gs.id;
+            dst.color_idx = gs.color_idx;
+            dst.partyline_enabled = gs.partyline_enabled ? 1 : 0;
+            dst.isolated = 1;
+            detail::copy_cstr(dst.name, gs.name);
+        }
+        broadcast_group_sync_locked(0);
+    }
+    events_.emit(LVI_EVENT_GROUPS_CHANGED, LviState(state_.load()), LVI_OK, group_id,
+                 "Isolated group updated");
+    return LVI_OK;
+}
+
+LviErrorCode IntercomEngine::delete_group(uint8_t group_id) {
+    if (group_id < 1 || group_id > LVI_MAX_GROUPS) return LVI_ERR_INVALID_ARG;
+    {
+        std::lock_guard<std::mutex> alk(api_mu_);
+        std::lock_guard<std::mutex> slk(state_mu_);
+        auto& g = groups_[size_t(group_id - 1)];
+        if (!g.active) return LVI_ERR_INVALID_ARG;
+        g = GroupSlot{};
+        for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
+            if (slots_[i].group == group_id) {
+                slots_[i].group = 0;
+                cfg_.slot_groups[i] = 0;
+            }
+        }
+        cfg_.group_count = 0;
+        std::memset(cfg_.groups, 0, sizeof(cfg_.groups));
+        for (const auto& gs : groups_) {
+            if (!gs.active || cfg_.group_count >= LVI_MAX_GROUPS) continue;
+            auto& dst = cfg_.groups[cfg_.group_count++];
+            dst.id = gs.id;
+            dst.color_idx = gs.color_idx;
+            dst.partyline_enabled = gs.partyline_enabled ? 1 : 0;
+            dst.isolated = 1;
+            detail::copy_cstr(dst.name, gs.name);
+        }
+        sync_sdk_routing_locked();
+        broadcast_group_sync_locked(0);
+    }
+    events_.emit(LVI_EVENT_GROUPS_CHANGED, LviState(state_.load()), LVI_OK, group_id,
+                 "Isolated group deleted");
+    return LVI_OK;
+}
+
+LviErrorCode IntercomEngine::set_group_talk(uint8_t group_id, bool enabled) {
+    if (group_id < 1 || group_id > LVI_MAX_GROUPS) return LVI_ERR_INVALID_ARG;
+    std::lock_guard<std::mutex> lk(state_mu_);
+    auto& g = groups_[size_t(group_id - 1)];
+    if (!g.active) return LVI_ERR_INVALID_ARG;
+    g.talk_active = enabled;
     sync_sdk_routing_locked();
+    return LVI_OK;
+}
+
+void IntercomEngine::set_allow_client_group_switch(bool allow) {
+    {
+        std::lock_guard<std::mutex> alk(api_mu_);
+        cfg_.allow_client_group_switch = allow ? 1 : 0;
+    }
+    std::lock_guard<std::mutex> slk(state_mu_);
+    allow_client_group_switch_ = allow;
+    broadcast_group_sync_locked(0);
+}
+
+void IntercomEngine::set_voice_profile(int bitrate_kbps, int frame_ms, bool inband_fec, bool dtx,
+                                       bool speech_clarity_boost) {
+    const int br = std::clamp(bitrate_kbps, 8, 64);
+    const int fm = (frame_ms <= 10) ? 10 : 20;
+    {
+        std::lock_guard<std::mutex> alk(api_mu_);
+        cfg_.voice_bitrate_kbps = br;
+        cfg_.voice_frame_ms = fm;
+        cfg_.voice_inband_fec = inband_fec ? 1 : 0;
+        cfg_.voice_dtx = dtx ? 1 : 0;
+        cfg_.speech_clarity_boost = speech_clarity_boost ? 1 : 0;
+    }
+    dsp_.set_speech_clarity(speech_clarity_boost);
+    {
+        std::lock_guard<std::mutex> slk(state_mu_);
+        voice_bitrate_kbps_ = br;
+        voice_frame_ms_ = fm;
+        voice_inband_fec_ = inband_fec;
+        voice_dtx_ = dtx;
+        speech_clarity_boost_ = speech_clarity_boost;
+    }
+#ifdef LV_HAVE_INTERCOM_GROUPS_V2
+    std::shared_lock<std::shared_mutex> slk(sdk_mu_);
+    if (sdk_handle_) {
+        lv_intercom_set_voice_profile(sdk_handle_, br * 1000, fm, inband_fec ? 1 : 0, dtx ? 1 : 0);
+    }
+#endif
 }
 
 LviErrorCode IntercomEngine::set_channel_talk(uint32_t slot, bool talk_latched) {
@@ -910,16 +1526,20 @@ LviErrorCode IntercomEngine::set_channel_listen(uint32_t slot, bool listen) {
     return LVI_OK;
 }
 
-LviErrorCode IntercomEngine::set_channel_group(uint32_t slot, LviPartylineGroup group) {
+LviErrorCode IntercomEngine::set_channel_group(uint32_t slot, int group_id) {
     if (slot >= LVI_MAX_CHANNELS) return LVI_ERR_INVALID_ARG;
-    const LviPartylineGroup g = LviPartylineGroup(std::clamp(int(group), 0, 2));
+    const uint8_t gid = uint8_t(std::clamp(group_id, 0, LVI_MAX_GROUPS));
     {
-        std::lock_guard<std::mutex> lk(api_mu_);
-        cfg_.slot_groups[slot] = int32_t(g);
+        std::lock_guard<std::mutex> alk(api_mu_);
+        std::lock_guard<std::mutex> slk(state_mu_);
+        if (gid != 0 && !groups_[size_t(gid - 1)].active) return LVI_ERR_INVALID_ARG;
+        cfg_.slot_groups[slot] = int32_t(gid);
+        slots_[slot].group = gid;
+        sync_sdk_routing_locked();
+        broadcast_group_sync_locked(0);
     }
-    std::lock_guard<std::mutex> lk(state_mu_);
-    slots_[slot].group = g;
-    sync_sdk_routing_locked();
+    events_.emit(LVI_EVENT_GROUPS_CHANGED, LviState(state_.load()), LVI_OK, slot + 1,
+                 "Channel group changed");
     return LVI_OK;
 }
 
@@ -1018,6 +1638,21 @@ void IntercomEngine::beltpack_update_telemetry(uint8_t battery_pct, int8_t temp_
     }
 }
 
+LviErrorCode IntercomEngine::beltpack_join_group(uint8_t group_id) {
+#ifdef LV_HAVE_INTERCOM_GROUPS_V2
+    if (group_id > LVI_MAX_GROUPS) return LVI_ERR_INVALID_ARG;
+    if (role_atomic_.load(std::memory_order_acquire) != LVI_ROLE_BELTPACK) {
+        return LVI_ERR_INVALID_ARG;
+    }
+    std::shared_lock<std::shared_mutex> slk(sdk_mu_);
+    if (!sdk_handle_) return LVI_ERR_NOT_RUNNING;
+    return lv_intercom_request_group_join(sdk_handle_, group_id) == LV_OK ? LVI_OK : LVI_ERR_SOCKET;
+#else
+    (void)group_id;
+    return LVI_ERR_NOT_RUNNING;
+#endif
+}
+
 int IntercomEngine::inject_mic_pcm(const float* samples, int frames) {
     if (!samples || frames <= 0) return LVI_ERR_INVALID_ARG;
     if (!running_.load(std::memory_order_acquire)) return LVI_ERR_NOT_RUNNING;
@@ -1028,6 +1663,8 @@ int IntercomEngine::inject_mic_pcm(const float* samples, int frames) {
     float best_peak = -120.0f;
     bool any_gate_open = false;
     bool chime_was_active = false;
+    const bool is_director = (role_atomic_.load(std::memory_order_acquire) == LVI_ROLE_DIRECTOR);
+    const float st_gain = sidetone_gain_atomic_.load(std::memory_order_relaxed);
 
     while (offset < frames) {
         const int n = std::min(kMaxChunk, frames - offset);
@@ -1040,10 +1677,29 @@ int IntercomEngine::inject_mic_pcm(const float* samples, int frames) {
         chime_was_active = chime_was_active || c_act;
 
         if (effective_talk_atomic_.load(std::memory_order_acquire) || c_act) {
+#if defined(LV_HAVE_PER_CAMERA_INTERCOM_RX) && defined(LV_HAVE_INTERCOM_GROUPS_V2)
+            if (is_director) {
+                std::lock_guard<std::mutex> mlk(mix_mu_);
+                for (int k = 0; k < n; ++k) {
+                    director_tx_fifo_.push_back(work[k]);
+                    if (st_gain > 0.0f) {
+                        director_sidetone_fifo_.push_back(work[k] * st_gain);
+                    }
+                }
+                while (director_tx_fifo_.size() > 9600) director_tx_fifo_.pop_front();
+                while (director_sidetone_fifo_.size() > 9600) director_sidetone_fifo_.pop_front();
+            } else {
+                std::shared_lock<std::shared_mutex> slk(sdk_mu_);
+                if (sdk_handle_) {
+                    lv_intercom_push_mic_pcm(sdk_handle_, work, n);
+                }
+            }
+#else
             std::shared_lock<std::shared_mutex> slk(sdk_mu_);
             if (sdk_handle_) {
                 lv_intercom_push_mic_pcm(sdk_handle_, work, n);
             }
+#endif
         }
         offset += n;
     }
@@ -1063,85 +1719,50 @@ int IntercomEngine::pull_rx_pcm(float* out_samples, int frames) {
     std::memset(out_samples, 0, size_t(frames) * sizeof(float));
     if (!running_.load(std::memory_order_acquire)) return 0;
 
-#ifdef LV_HAVE_PER_CAMERA_INTERCOM_RX
+#if defined(LV_HAVE_PER_CAMERA_INTERCOM_RX) && defined(LV_HAVE_INTERCOM_GROUPS_V2)
     if (role_atomic_.load(std::memory_order_acquire) == LVI_ROLE_DIRECTOR) {
-        constexpr int kMaxChunk = 1920;
-        float tmp[kMaxChunk];
-        float mix[kMaxChunk];
-        int total_got = 0;
-        int offset = 0;
-        float overall_peak = 0.0f;
+        int got = 0;
+        int st_got = 0;
+        constexpr int kMaxStackFrames = 1920;
+        const int cap = std::min(frames, kMaxStackFrames);
+        float st_buf[kMaxStackFrames]{};
+        {
+            std::lock_guard<std::mutex> mlk(mix_mu_);
+            if (!director_rx_primed_) {
+                if (int(director_rx_ring_.size()) >= 960 ||
+                    (director_rx_idle_ticks_ >= 3 && !director_rx_ring_.empty())) {
+                    director_rx_primed_ = true;
+                }
+            }
+            if (director_rx_primed_) {
+                got = std::min<int>(frames, int(director_rx_ring_.size()));
+                for (int i = 0; i < got; ++i) {
+                    out_samples[i] = director_rx_ring_.front();
+                    director_rx_ring_.pop_front();
+                }
+                if (director_rx_ring_.empty() && director_rx_idle_ticks_ >= 3) {
+                    director_rx_primed_ = false;
+                }
+            }
+            st_got = std::min<int>(cap, int(director_sidetone_fifo_.size()));
+            for (int i = 0; i < st_got; ++i) {
+                st_buf[i] = director_sidetone_fifo_.front();
+                director_sidetone_fifo_.pop_front();
+            }
+        }
         const float target_rx = listen_muted_atomic_.load(std::memory_order_relaxed)
                                     ? 0.0f
                                     : rx_volume_atomic_.load(std::memory_order_relaxed);
-
-        while (offset < frames) {
-            const int n = std::min(kMaxChunk, frames - offset);
-            std::memset(mix, 0, size_t(n) * sizeof(float));
-            int chunk_got = 0;
-            int st_got = 0;
-
-            {
-                std::shared_lock<std::shared_mutex> slk(sdk_mu_);
-                if (sdk_handle_) {
-                    for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
-                        const uint32_t cid = slot_sdk_id_atomic_[i].load(std::memory_order_acquire);
-                        if (cid == 0) continue;
-
-                        const int cam_got =
-                            lv_intercom_pull_camera_rx_pcm(sdk_handle_, cid, tmp, n);
-                        const bool listen =
-                            slot_listen_atomic_[i].load(std::memory_order_acquire);
-                        if (!listen) {
-                            cam_ns_tail_[i] = 0;
-                            cam_ns_[i].clear_reduction_meter();
-                            slot_post_nr_peak_atomic_[i].store(-120.0f, std::memory_order_relaxed);
-                            continue;
-                        }
-
-                        if (cam_got > 0) {
-                            cam_ns_tail_[i] = SpectralNoiseSuppressor::kFftSize;
-                            cam_ns_[i].process(tmp, n);
-                            float cam_pk = 0.0f;
-                            for (int k = 0; k < n; ++k) {
-                                mix[k] += tmp[k];
-                                cam_pk = std::max(cam_pk, std::fabs(tmp[k]));
-                            }
-                            slot_post_nr_peak_atomic_[i].store(detail::linear_to_dbfs(cam_pk),
-                                                               std::memory_order_relaxed);
-                            chunk_got = std::max(chunk_got, cam_got);
-                        } else if (cam_ns_tail_[i] > 0) {
-                            std::memset(tmp, 0, size_t(n) * sizeof(float));
-                            cam_ns_[i].process(tmp, n);
-                            cam_ns_tail_[i] = std::max(0, cam_ns_tail_[i] - n);
-                            for (int k = 0; k < n; ++k) {
-                                mix[k] += tmp[k];
-                            }
-                        } else {
-                            cam_ns_[i].clear_reduction_meter();
-                            slot_post_nr_peak_atomic_[i].store(-120.0f, std::memory_order_relaxed);
-                        }
-                    }
-
-                    st_got = lv_intercom_pull_sidetone_pcm(sdk_handle_, tmp, n);
-                }
-            }
-
-            VoiceDsp::apply_smooth_gain(mix, n, target_rx, rx_smooth_gain_);
-
-            for (int k = 0; k < n; ++k) {
-                float v = mix[k] + (st_got > 0 ? tmp[k] : 0.0f);
-                v = std::clamp(v, -1.0f, 1.0f);
-                out_samples[offset + k] = v;
-                overall_peak = std::max(overall_peak, std::fabs(v));
-            }
-
-            total_got += std::max(chunk_got, st_got);
-            offset += n;
+        VoiceDsp::apply_smooth_gain(out_samples, frames, target_rx, rx_smooth_gain_);
+        float overall_peak = 0.0f;
+        for (int i = 0; i < frames; ++i) {
+            float v = out_samples[i] + (i < st_got ? st_buf[i] : 0.0f);
+            v = std::clamp(v, -1.0f, 1.0f);
+            out_samples[i] = v;
+            overall_peak = std::max(overall_peak, std::fabs(v));
         }
-
         rx_peak_dbfs_.store(detail::linear_to_dbfs(overall_peak), std::memory_order_relaxed);
-        return total_got;
+        return std::max(got, st_got);
     }
 #endif
 
@@ -1257,14 +1878,29 @@ LviTelemetry IntercomEngine::telemetry() const {
         t.ptt_held = ptt_held_ ? 1 : 0;
         t.latch_active = latch_active_ ? 1 : 0;
         t.all_call = all_call_ ? 1 : 0;
-        t.group_a_talk = group_a_talk_ ? 1 : 0;
-        t.group_b_talk = group_b_talk_ ? 1 : 0;
+        t.group_a_talk = (groups_[0].active && groups_[0].talk_active) ? 1 : 0;
+        t.group_b_talk = (groups_[1].active && groups_[1].talk_active) ? 1 : 0;
         t.mic_muted = mic_muted_ ? 1 : 0;
         t.listen_muted = listen_muted_ ? 1 : 0;
         t.beltpack_tally = bp_tally_;
         t.beltpack_rec_trigger = bp_rec_trigger_ ? 1 : 0;
         t.beltpack_tally_rev = bp_tally_rev_;
         detail::copy_cstr(t.beltpack_assigned_label, bp_assigned_label_);
+        t.beltpack_group_id = bp_group_id_;
+        t.beltpack_allow_group_switch = bp_allow_group_switch_ ? 1 : 0;
+        t.beltpack_group_partyline = bp_group_partyline_ ? 1 : 0;
+        t.beltpack_group_count = uint8_t(std::min<size_t>(bp_groups_.size(), LVI_MAX_GROUPS));
+        t.beltpack_group_name[0] = '\0';
+        for (const auto& g : bp_groups_) {
+            if (g.id == bp_group_id_) {
+                detail::copy_cstr(t.beltpack_group_name, g.name);
+                break;
+            }
+        }
+        t.fec_recovered = fec_recovered_;
+        t.plc_concealed = plc_concealed_;
+        t.voice_bitrate_kbps = voice_bitrate_kbps_;
+        t.voice_frame_ms = voice_frame_ms_;
         t.tx_kbps = tx_kbps_;
         t.rx_kbps = rx_kbps_;
         t.director_nr_enabled = director_nr_enabled_ ? 1 : 0;
