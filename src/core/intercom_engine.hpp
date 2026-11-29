@@ -13,6 +13,7 @@
 #include <lanvid/lanvid_sdk.h>
 
 #include "audio/duplex_audio_io.hpp"
+#include "audio/noise_suppressor.hpp"
 #include "audio/voice_dsp.hpp"
 #include "core/event_bus.hpp"
 #include "discovery/lan_advertiser.hpp"
@@ -46,6 +47,9 @@ public:
     void set_rx_volume(float volume);
     void set_sidetone_gain(float gain);
     void set_noise_gate(bool enabled, float threshold_db);
+    void set_director_nr(bool enabled, float intensity);
+    void set_cameras_global_nr(bool enabled, float intensity);
+    void apply_global_nr_to_all_channels();
     void set_auto_ducking_db(float ducking_db);
     void trigger_call_chime();
     LviErrorCode set_audio_devices(const std::string& mic_id, const std::string& hp_id);
@@ -61,6 +65,7 @@ public:
     LviErrorCode set_channel_group(uint32_t slot, LviPartylineGroup group);
     LviErrorCode set_channel_label(uint32_t slot, const std::string& label);
     LviErrorCode set_channel_tally(uint32_t slot, uint8_t tally_state, bool rec_trigger);
+    LviErrorCode set_channel_nr(uint32_t slot, bool enabled, float intensity, bool is_custom);
     LviErrorCode sync_channel_badge(uint32_t slot);
 
     // Beltpack telemetry
@@ -81,9 +86,11 @@ public:
 private:
     struct ChannelSlot {
         uint32_t camera_id = 1;       // UI slot number (1..16)
-        uint32_t sdk_camera_id = 0;   // Real remote camera_id (0 = unbound; 1..16 or 1000..999999 from iOS/Android)
+        uint32_t sdk_camera_id = 0;   // Real remote camera_id (0 = unbound; 1..16 or 1000..999999 from iOS/Android/Beltpack)
         bool label_customized = false;
-        std::string label;
+        std::string custom_label;     // User-edited slot name (persisted to config.json)
+        std::string remote_label;     // Live label sent by connected camera/beltpack (never overwrites config)
+        std::string label;            // Effective display label
         std::string address;
         uint8_t tally_state = LVI_TALLY_STANDBY;
         bool rec_trigger = false;
@@ -102,6 +109,9 @@ private:
         uint8_t assigned_cam_number = 0;
         bool config_synced = false;
         std::string assigned_cam_tag;
+        bool nr_enabled = true;
+        bool nr_custom = false;
+        float nr_intensity = 0.50f;
     };
 
     static void on_sdk_tally(const LV_TallyState* state, void* user_data);
@@ -125,6 +135,9 @@ private:
     MdnsAdvertiser mdns_adv_;
     std::unique_ptr<IDuplexAudioIo> audio_io_;
     VoiceDsp dsp_;
+    std::array<SpectralNoiseSuppressor, LVI_MAX_CHANNELS> cam_ns_{};
+    std::array<int, LVI_MAX_CHANNELS> cam_ns_tail_{};
+    SpectralNoiseSuppressor fallback_rx_ns_;
     EventBus events_;
 
     std::thread poll_thread_;
@@ -146,7 +159,15 @@ private:
     float rx_volume_ = 1.0f;
     float sidetone_gain_ = 0.0f;
     float auto_ducking_db_ = -12.0f;
+    bool director_nr_enabled_ = true;
+    float director_nr_intensity_ = 0.50f;
+    bool cameras_nr_enabled_ = true;
+    float cameras_nr_intensity_ = 0.50f;
 
+    std::atomic<int32_t> role_atomic_{LVI_ROLE_DIRECTOR};
+    std::array<std::atomic<uint32_t>, LVI_MAX_CHANNELS> slot_sdk_id_atomic_{};
+    std::array<std::atomic<bool>, LVI_MAX_CHANNELS> slot_listen_atomic_{};
+    std::array<std::atomic<float>, LVI_MAX_CHANNELS> slot_post_nr_peak_atomic_{};
     std::atomic<bool> effective_talk_atomic_{false};
     std::atomic<bool> listen_muted_atomic_{false};
     std::atomic<float> rx_volume_atomic_{1.0f};

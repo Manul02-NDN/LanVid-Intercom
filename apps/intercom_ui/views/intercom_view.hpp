@@ -22,6 +22,12 @@ struct IntercomViewCallbacks {
     std::function<void(float)> on_sidetone_changed;
     std::function<void(bool)> on_exclusive_pgm_changed;
 
+    // Spectral Noise Suppressor (Director/Beltpack TX, Global Cameras RX, Per-Camera RX)
+    std::function<void(bool, float)> on_director_nr_changed;
+    std::function<void(bool, float)> on_cameras_global_nr_changed;
+    std::function<void()> on_apply_global_nr_all;
+    std::function<void(uint32_t, bool, float, bool)> on_channel_nr_changed;
+
     // Per-channel (Director mode)
     std::function<void(uint32_t, bool)> on_channel_talk_changed;
     std::function<void(uint32_t, bool)> on_channel_momentary_changed;

@@ -184,15 +184,26 @@ std::string ConfigStore::default_config_path() {
 std::string ConfigStore::serialize_json(const LviConfig& cfg) {
     std::ostringstream labels_s;
     std::ostringstream groups_s;
+    std::ostringstream nr_en_s;
+    std::ostringstream nr_int_s;
+    std::ostringstream nr_cust_s;
     for (int i = 0; i < LVI_MAX_CHANNELS; ++i) {
         if (i > 0) {
             labels_s << '|';
             groups_s << '|';
+            nr_en_s << '|';
+            nr_int_s << '|';
+            nr_cust_s << '|';
         }
         std::string lbl = cfg.slot_labels[i];
         std::replace(lbl.begin(), lbl.end(), '|', '/');
         labels_s << lbl;
         groups_s << cfg.slot_groups[i];
+        nr_en_s << (cfg.slot_nr_enabled[i] ? 1 : 0);
+        char fbuf[16];
+        std::snprintf(fbuf, sizeof(fbuf), "%.3f", double(std::clamp(cfg.slot_nr_intensity[i], 0.0f, 1.0f)));
+        nr_int_s << fbuf;
+        nr_cust_s << (cfg.slot_nr_custom[i] ? 1 : 0);
     }
 
     std::ostringstream os;
@@ -226,8 +237,15 @@ std::string ConfigStore::serialize_json(const LviConfig& cfg) {
     os << "  \"noise_gate_db\": " << cfg.noise_gate_db << ",\n";
     os << "  \"mic_muted\": " << (cfg.mic_muted ? "true" : "false") << ",\n";
     os << "  \"listen_muted\": " << (cfg.listen_muted ? "true" : "false") << ",\n";
+    os << "  \"director_nr_enabled\": " << (cfg.director_nr_enabled ? "true" : "false") << ",\n";
+    os << "  \"director_nr_intensity\": " << cfg.director_nr_intensity << ",\n";
+    os << "  \"cameras_nr_enabled\": " << (cfg.cameras_nr_enabled ? "true" : "false") << ",\n";
+    os << "  \"cameras_nr_intensity\": " << cfg.cameras_nr_intensity << ",\n";
     os << "  \"slot_labels\": \"" << json_escape(labels_s.str()) << "\",\n";
-    os << "  \"slot_groups\": \"" << json_escape(groups_s.str()) << "\"\n";
+    os << "  \"slot_groups\": \"" << json_escape(groups_s.str()) << "\",\n";
+    os << "  \"slot_nr_enabled\": \"" << json_escape(nr_en_s.str()) << "\",\n";
+    os << "  \"slot_nr_intensity\": \"" << json_escape(nr_int_s.str()) << "\",\n";
+    os << "  \"slot_nr_custom\": \"" << json_escape(nr_cust_s.str()) << "\"\n";
     os << "}\n";
     return os.str();
 }
@@ -304,6 +322,12 @@ bool ConfigStore::deserialize_json(const std::string& json, LviConfig& out_cfg) 
     get_float("noise_gate_db", out_cfg.noise_gate_db);
     get_bool("mic_muted", out_cfg.mic_muted);
     get_bool("listen_muted", out_cfg.listen_muted);
+    get_bool("director_nr_enabled", out_cfg.director_nr_enabled);
+    get_float("director_nr_intensity", out_cfg.director_nr_intensity);
+    get_bool("cameras_nr_enabled", out_cfg.cameras_nr_enabled);
+    get_float("cameras_nr_intensity", out_cfg.cameras_nr_intensity);
+    out_cfg.director_nr_intensity = std::clamp(out_cfg.director_nr_intensity, 0.0f, 1.0f);
+    out_cfg.cameras_nr_intensity = std::clamp(out_cfg.cameras_nr_intensity, 0.0f, 1.0f);
 
     if (auto it = kv.find("slot_labels"); it != kv.end() && it->second.kind == JsonValue::Kind::String) {
         const auto parts = split_pipe(it->second.str);
@@ -315,6 +339,28 @@ bool ConfigStore::deserialize_json(const std::string& json, LviConfig& out_cfg) 
         const auto parts = split_pipe(it->second.str);
         for (size_t i = 0; i < parts.size() && i < LVI_MAX_CHANNELS; ++i) {
             out_cfg.slot_groups[i] = std::clamp(std::atoi(parts[i].c_str()), 0, 2);
+        }
+    }
+    if (auto it = kv.find("slot_nr_enabled");
+        it != kv.end() && it->second.kind == JsonValue::Kind::String) {
+        const auto parts = split_pipe(it->second.str);
+        for (size_t i = 0; i < parts.size() && i < LVI_MAX_CHANNELS; ++i) {
+            out_cfg.slot_nr_enabled[i] = (std::atoi(parts[i].c_str()) != 0) ? 1 : 0;
+        }
+    }
+    if (auto it = kv.find("slot_nr_intensity");
+        it != kv.end() && it->second.kind == JsonValue::Kind::String) {
+        const auto parts = split_pipe(it->second.str);
+        for (size_t i = 0; i < parts.size() && i < LVI_MAX_CHANNELS; ++i) {
+            out_cfg.slot_nr_intensity[i] =
+                std::clamp(float(std::strtod(parts[i].c_str(), nullptr)), 0.0f, 1.0f);
+        }
+    }
+    if (auto it = kv.find("slot_nr_custom");
+        it != kv.end() && it->second.kind == JsonValue::Kind::String) {
+        const auto parts = split_pipe(it->second.str);
+        for (size_t i = 0; i < parts.size() && i < LVI_MAX_CHANNELS; ++i) {
+            out_cfg.slot_nr_custom[i] = (std::atoi(parts[i].c_str()) != 0) ? 1 : 0;
         }
     }
     return true;

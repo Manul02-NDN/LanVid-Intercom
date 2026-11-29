@@ -12,6 +12,8 @@ namespace lvi::ui {
 struct ConnectionsViewCallbacks {
     std::function<void()> on_scan_lan;
     std::function<void()> on_copy_address;
+    std::function<void()> on_copy_ip_port;
+    std::function<void(LviRole)> on_switch_role;
     std::function<void(uint32_t, bool)> on_channel_talk_toggle;
     std::function<void(uint32_t)> on_sync_badge;
     std::function<void(const std::string& ip, uint16_t port, uint32_t station_id,

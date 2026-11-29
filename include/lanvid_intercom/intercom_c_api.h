@@ -42,6 +42,9 @@ LVI_API void lvi_set_mic_gain(LviHandle* handle, float gain);
 LVI_API void lvi_set_rx_volume(LviHandle* handle, float volume);
 LVI_API void lvi_set_sidetone_gain(LviHandle* handle, float gain);
 LVI_API void lvi_set_noise_gate(LviHandle* handle, int enabled, float threshold_db);
+LVI_API void lvi_set_director_nr(LviHandle* handle, int enabled, float intensity);
+LVI_API void lvi_set_cameras_global_nr(LviHandle* handle, int enabled, float intensity);
+LVI_API void lvi_apply_global_nr_to_all_channels(LviHandle* handle);
 LVI_API void lvi_set_auto_ducking_db(LviHandle* handle, float ducking_db);
 LVI_API void lvi_trigger_call_chime(LviHandle* handle);
 LVI_API int lvi_set_audio_devices(LviHandle* handle, const char* mic_device_id,
@@ -59,6 +62,8 @@ LVI_API int lvi_set_channel_group(LviHandle* handle, uint32_t slot, int group);
 LVI_API int lvi_set_channel_label(LviHandle* handle, uint32_t slot, const char* label);
 LVI_API int lvi_set_channel_tally(LviHandle* handle, uint32_t slot, uint8_t tally_state,
                                   int rec_trigger);
+LVI_API int lvi_set_channel_nr(LviHandle* handle, uint32_t slot, int enabled, float intensity,
+                               int is_custom);
 LVI_API int lvi_sync_channel_badge(LviHandle* handle, uint32_t slot);
 
 /* ---- Beltpack Telemetry ---- */

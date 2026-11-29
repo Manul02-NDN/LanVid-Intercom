@@ -26,6 +26,7 @@ set(LVI_CORE_SOURCES
   src/core/event_bus.cpp
   src/core/intercom_engine.cpp
   src/core/intercom_c_api.cpp
+  src/audio/noise_suppressor.cpp
   src/audio/voice_dsp.cpp
   src/config/config_store.cpp
   src/discovery/nic_manager.cpp

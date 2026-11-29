@@ -111,6 +111,15 @@ void lvi_set_sidetone_gain(LviHandle* handle, float gain) {
 void lvi_set_noise_gate(LviHandle* handle, int enabled, float threshold_db) {
     if (handle) handle->engine.set_noise_gate(enabled != 0, threshold_db);
 }
+void lvi_set_director_nr(LviHandle* handle, int enabled, float intensity) {
+    if (handle) handle->engine.set_director_nr(enabled != 0, intensity);
+}
+void lvi_set_cameras_global_nr(LviHandle* handle, int enabled, float intensity) {
+    if (handle) handle->engine.set_cameras_global_nr(enabled != 0, intensity);
+}
+void lvi_apply_global_nr_to_all_channels(LviHandle* handle) {
+    if (handle) handle->engine.apply_global_nr_to_all_channels();
+}
 void lvi_set_auto_ducking_db(LviHandle* handle, float ducking_db) {
     if (handle) handle->engine.set_auto_ducking_db(ducking_db);
 }
@@ -159,6 +168,11 @@ int lvi_set_channel_label(LviHandle* handle, uint32_t slot, const char* label) {
 int lvi_set_channel_tally(LviHandle* handle, uint32_t slot, uint8_t tally_state, int rec_trigger) {
     if (!handle) return LVI_ERR_INVALID_ARG;
     return int(handle->engine.set_channel_tally(slot, tally_state, rec_trigger != 0));
+}
+int lvi_set_channel_nr(LviHandle* handle, uint32_t slot, int enabled, float intensity,
+                       int is_custom) {
+    if (!handle) return LVI_ERR_INVALID_ARG;
+    return int(handle->engine.set_channel_nr(slot, enabled != 0, intensity, is_custom != 0));
 }
 int lvi_sync_channel_badge(LviHandle* handle, uint32_t slot) {
     if (!handle) return LVI_ERR_INVALID_ARG;

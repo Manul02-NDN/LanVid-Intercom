@@ -69,7 +69,8 @@ inline std::string build_intercom_qr_uri(const std::string& host_ip, uint16_t in
                                          const std::string& desk_name) {
     std::ostringstream os;
     os << "lanvid://connect?host=" << url_encode(host_ip)
-       << "&vport=5006"
+       << "&ihost=" << url_encode(host_ip)
+       << "&iport=" << intercom_port
        << "&tport=" << intercom_port
        << "&role=intercom";
     if (!desk_name.empty()) {

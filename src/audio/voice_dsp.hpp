@@ -8,6 +8,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include "audio/noise_suppressor.hpp"
+
 namespace lvi {
 
 class VoiceDsp {
@@ -18,6 +20,10 @@ public:
 
     void set_mic_gain(float gain) noexcept;
     void set_noise_gate(bool enabled, float threshold_db) noexcept;
+    void set_noise_suppressor(bool enabled, float intensity) noexcept;
+    bool noise_suppressor_enabled() const noexcept { return mic_ns_.enabled(); }
+    float noise_suppressor_intensity() const noexcept { return mic_ns_.intensity(); }
+    float nr_reduction_db() const noexcept { return mic_ns_.reduction_db(); }
     void trigger_chime() noexcept;
 
     // Processes mono 48 kHz mic samples in-place.
@@ -48,6 +54,7 @@ private:
     int hold_samples_ = 0;
     int chime_pos_ = 0;
     float chime_phase_ = 0.0f;
+    SpectralNoiseSuppressor mic_ns_;
 };
 
 }  // namespace lvi

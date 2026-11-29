@@ -250,7 +250,8 @@ bool studio_accent_button(const char* id, const char* label, bool active, const 
 }
 
 bool studio_slider_float(const char* id, float* value, float min_v, float max_v,
-                         const StudioPalette& pal, float width) {
+                         const StudioPalette& pal, float width,
+                         const ImVec4* fill_color_override, bool dimmed) {
     if (!value || max_v <= min_v) return false;
     ImGui::PushID(id);
     const float h = 22.0f;
@@ -281,12 +282,16 @@ bool studio_slider_float(const char* id, float* value, float min_v, float max_v,
     const float tx1 = p0.x + width - thumb_r;
     const float kx = tx0 + t * (tx1 - tx0);
 
+    const ImVec4 fill_col =
+        dimmed ? pal.text_muted : (fill_color_override ? *fill_color_override : pal.accent_blue);
+    const ImVec4 knob_col = dimmed ? pal.text_secondary : pal.toggle_knob;
+
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(ImVec2(tx0, cy - track_h * 0.5f), ImVec2(tx1, cy + track_h * 0.5f),
                       to_u32(pal.toggle_off_bg), track_h * 0.5f);
     dl->AddRectFilled(ImVec2(tx0, cy - track_h * 0.5f), ImVec2(kx, cy + track_h * 0.5f),
-                      to_u32(pal.accent_blue), track_h * 0.5f);
-    dl->AddCircleFilled(ImVec2(kx, cy), thumb_r, to_u32(pal.toggle_knob), 20);
+                      to_u32(fill_col), track_h * 0.5f);
+    dl->AddCircleFilled(ImVec2(kx, cy), thumb_r, to_u32(knob_col), 20);
     if (!pal.is_dark) {
         dl->AddCircle(ImVec2(kx, cy), thumb_r, to_u32(pal.border), 20, 1.0f);
     }
@@ -489,20 +494,28 @@ void studio_intercom_chart_card(const char* id, float width, float height,
     }
 
     if (fonts.small) ImGui::PushFont(fonts.small);
-    char c_wifi[64], c_duck[64], c_gate[64], c_pkts[64];
+    char c_wifi[64], c_duck[64], c_nr[64], c_pkts[64];
     std::snprintf(c_wifi, sizeof(c_wifi), "%s: %s (%u us)", tr(lang, Str::ChipWifiRed),
                   tel.wifi_redundancy ? tr(lang, Str::ChipOn) : tr(lang, Str::ChipOff),
                   unsigned(cfg.wifi_stagger_us));
     std::snprintf(c_duck, sizeof(c_duck), "%s: %.0f dB", tr(lang, Str::ChipDucking),
                   cfg.auto_ducking_db);
-    std::snprintf(c_gate, sizeof(c_gate), "%s: %s (%.0f dB)", tr(lang, Str::ChipNoiseGate),
-                  cfg.noise_gate_enabled ? tr(lang, Str::ChipOn) : tr(lang, Str::ChipOff),
-                  cfg.noise_gate_db);
+    if (cfg.role == LVI_ROLE_DIRECTOR) {
+        std::snprintf(c_nr, sizeof(c_nr), "%s: TX %s%d%% · RX %s%d%%", tr(lang, Str::ChipNrStatus),
+                      cfg.director_nr_enabled ? "" : "OFF/",
+                      int(cfg.director_nr_intensity * 100.0f + 0.5f),
+                      cfg.cameras_nr_enabled ? "" : "OFF/",
+                      int(cfg.cameras_nr_intensity * 100.0f + 0.5f));
+    } else {
+        std::snprintf(c_nr, sizeof(c_nr), "%s: TX %s (%d%%)", tr(lang, Str::ChipNrStatus),
+                      cfg.director_nr_enabled ? tr(lang, Str::ChipOn) : tr(lang, Str::ChipOff),
+                      int(cfg.director_nr_intensity * 100.0f + 0.5f));
+    }
     std::snprintf(c_pkts, sizeof(c_pkts), "TX %llu · RX %llu",
                   static_cast<unsigned long long>(tel.tx_packets),
                   static_cast<unsigned long long>(tel.rx_packets));
 
-    const char* chips[5] = {tr(lang, Str::ChipCodec), c_wifi, c_duck, c_gate, c_pkts};
+    const char* chips[5] = {tr(lang, Str::ChipCodec), c_wifi, c_nr, c_duck, c_pkts};
     float cx = p0.x + pad;
     const float cy = p1.y - 34.0f;
     for (int i = 0; i < 5; ++i) {

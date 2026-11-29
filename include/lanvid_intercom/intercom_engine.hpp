@@ -74,6 +74,13 @@ public:
     void set_rx_volume(float v) { lvi_set_rx_volume(handle_, v); }
     void set_sidetone_gain(float g) { lvi_set_sidetone_gain(handle_, g); }
     void set_noise_gate(bool enabled, float db) { lvi_set_noise_gate(handle_, enabled ? 1 : 0, db); }
+    void set_director_nr(bool enabled, float intensity) {
+        lvi_set_director_nr(handle_, enabled ? 1 : 0, intensity);
+    }
+    void set_cameras_global_nr(bool enabled, float intensity) {
+        lvi_set_cameras_global_nr(handle_, enabled ? 1 : 0, intensity);
+    }
+    void apply_global_nr_to_all_channels() { lvi_apply_global_nr_to_all_channels(handle_); }
     void set_auto_ducking_db(float db) { lvi_set_auto_ducking_db(handle_, db); }
     void trigger_call_chime() { lvi_trigger_call_chime(handle_); }
     int set_audio_devices(const std::string& mic_id, const std::string& hp_id) {
@@ -107,6 +114,9 @@ public:
     }
     int set_channel_tally(uint32_t slot, LviTallyState tally, bool rec_trigger) {
         return lvi_set_channel_tally(handle_, slot, uint8_t(tally), rec_trigger ? 1 : 0);
+    }
+    int set_channel_nr(uint32_t slot, bool enabled, float intensity, bool is_custom) {
+        return lvi_set_channel_nr(handle_, slot, enabled ? 1 : 0, intensity, is_custom ? 1 : 0);
     }
     int sync_channel_badge(uint32_t slot) { return lvi_sync_channel_badge(handle_, slot); }
 

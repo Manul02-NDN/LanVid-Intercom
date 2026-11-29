@@ -73,6 +73,7 @@ struct AppState {
     std::vector<LviAudioDevice> audio_devices;
     std::vector<LviDiscoveredDesk> discovered_desks;
     std::string qr_uri;
+    std::string local_lan_ip = "127.0.0.1";
 
     TelemetryHistory history;
     uint64_t last_sample_ms = 0;
@@ -81,9 +82,9 @@ struct AppState {
     // Editable UI fields
     char edit_desk_name[64] = "LanVid Intercom";
     char edit_studio_ip[64] = "127.0.0.1";
-    int edit_intercom_port = 5022;
+    int edit_intercom_port = 5024;
     int edit_discovery_port = 5025;
-    int edit_studio_port = 5022;
+    int edit_studio_port = 5024;
     int edit_station_id = 1;
     char edit_station_label[32] = "OP 1";
     int edit_wifi_stagger_us = 1500;

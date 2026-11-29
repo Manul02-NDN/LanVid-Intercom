@@ -1,6 +1,7 @@
 #include "views/monitoring_view.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <imgui.h>
@@ -277,6 +278,97 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
         }
         ImGui::EndGroup();
 
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+        // Spectral Noise Suppressor — Director/Mic TX (with quick presets)
+        {
+            bool dnr = (state.config.director_nr_enabled != 0);
+            float dnr_i = state.config.director_nr_intensity;
+            const int dnr_pct = int(dnr_i * 100.0f + 0.5f);
+            const bool dnr_act = dnr && (dnr_pct > 0);
+            if (studio_toggle("##mon_dir_nr_tog", &dnr, pal)) {
+                if (cbs.on_director_nr_changed) {
+                    cbs.on_director_nr_changed(dnr, (dnr && dnr_i <= 0.01f) ? 0.50f : dnr_i);
+                }
+            }
+            ImGui::SameLine(0.0f, 10.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(pal.text_primary, "%s · %d%%", tr(state.lang, Str::LabelDirectorNrFull),
+                               dnr_act ? dnr_pct : 0);
+            if (dnr_act && tel.director_nr_reduction_db >= 1.0f) {
+                ImGui::SameLine(0.0f, 8.0f);
+                char rdb[24];
+                std::snprintf(rdb, sizeof(rdb), "-%.1f dB", tel.director_nr_reduction_db);
+                studio_badge(rdb, pal.accent_blue_bg, pal.accent_blue_text, fonts);
+            }
+            if (studio_slider_float("##mon_dir_nr_sl", &dnr_i, 0.0f, 1.0f, pal, right_ctrl_w,
+                                    &pal.accent_blue, !dnr_act)) {
+                if (cbs.on_director_nr_changed) {
+                    cbs.on_director_nr_changed(dnr_i > 0.005f, dnr_i);
+                }
+            }
+            ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            const float pvals[4] = {0.0f, 0.30f, 0.55f, 0.85f};
+            const Str plbls[4] = {Str::NrPresetOff, Str::NrPresetSoft, Str::NrPresetStudio,
+                                  Str::NrPresetStrong};
+            for (int pi = 0; pi < 4; ++pi) {
+                if (pi > 0) ImGui::SameLine(0.0f, 6.0f);
+                const bool sel = (pi == 0) ? !dnr_act
+                                           : (dnr_act && std::fabs(dnr_i - pvals[pi]) < 0.04f);
+                char pid[24];
+                std::snprintf(pid, sizeof(pid), "##dnr_p_%d", pi);
+                if (studio_preset_chip(pid, tr(state.lang, plbls[pi]), sel, pal, fonts)) {
+                    if (cbs.on_director_nr_changed) {
+                        cbs.on_director_nr_changed(pi != 0, pvals[pi]);
+                    }
+                }
+            }
+        }
+
+        // Global Cameras RX Noise Suppressor (Director mode)
+        if (state.config.role == LVI_ROLE_DIRECTOR) {
+            ImGui::Dummy(ImVec2(0.0f, 10.0f));
+            bool cnr = (state.config.cameras_nr_enabled != 0);
+            float cnr_i = state.config.cameras_nr_intensity;
+            const int cnr_pct = int(cnr_i * 100.0f + 0.5f);
+            const bool cnr_act = cnr && (cnr_pct > 0);
+            int custom_cnt = 0;
+            for (const auto& ch : state.channels) {
+                if (ch.nr_custom) ++custom_cnt;
+            }
+            if (studio_toggle("##mon_cams_nr_tog", &cnr, pal)) {
+                if (cbs.on_cameras_global_nr_changed) {
+                    cbs.on_cameras_global_nr_changed(cnr, (cnr && cnr_i <= 0.01f) ? 0.50f : cnr_i);
+                }
+            }
+            ImGui::SameLine(0.0f, 10.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(pal.text_primary, "%s · %d%%", tr(state.lang, Str::LabelCamerasNrFull),
+                               cnr_act ? cnr_pct : 0);
+            ImGui::SameLine(0.0f, 10.0f);
+            char apply_lbl[40];
+            if (custom_cnt > 0) {
+                std::snprintf(apply_lbl, sizeof(apply_lbl), "%s (%d)",
+                              tr(state.lang, Str::BtnApplyAllNr), custom_cnt);
+            } else {
+                std::snprintf(apply_lbl, sizeof(apply_lbl), "%s", tr(state.lang, Str::BtnApplyAllNr));
+            }
+            if (studio_secondary_button("##mon_apply_nr_all", apply_lbl, pal, 24.0f, 0.0f,
+                                        custom_cnt > 0)) {
+                if (cbs.on_apply_global_nr_all) cbs.on_apply_global_nr_all();
+            }
+            if (studio_slider_float("##mon_cams_nr_sl", &cnr_i, 0.0f, 1.0f, pal, right_ctrl_w,
+                                    &pal.accent_purple, !cnr_act)) {
+                if (cbs.on_cameras_global_nr_changed) {
+                    cbs.on_cameras_global_nr_changed(cnr_i > 0.005f, cnr_i);
+                }
+            }
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        ImGui::Separator();
         ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
         // Noise Gate toggle + threshold slider
@@ -447,23 +539,23 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
         ImGui::Separator();
         ImGui::Dummy(ImVec2(0.0f, 10.0f));
 
-        // 2. Intercom Port + Quick Presets (5022 vs 5024)
+        // 2. Intercom Port + Quick Presets (5024 recommended alongside OBS vs 5022 legacy)
         draw_setting_row_header(tr(state.lang, Str::LabelIntercomPort),
                                 tr(state.lang, Str::SubIntercomPort), pal, fonts);
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
-        if (studio_preset_chip("##port_5022", tr(state.lang, Str::PresetPortStandard),
-                               state.telemetry.bound_port == 5022, pal, fonts)) {
-            LviConfig next = state.config;
-            next.intercom_port = 5022;
-            state.edit_intercom_port = 5022;
-            if (cbs.on_restart_with_config) cbs.on_restart_with_config(next);
-        }
-        ImGui::SameLine(0.0f, 6.0f);
-        if (studio_preset_chip("##port_5024", tr(state.lang, Str::PresetPortStandalone),
+        if (studio_preset_chip("##port_5024", tr(state.lang, Str::PresetPortStandard),
                                state.telemetry.bound_port == 5024, pal, fonts)) {
             LviConfig next = state.config;
             next.intercom_port = 5024;
             state.edit_intercom_port = 5024;
+            if (cbs.on_restart_with_config) cbs.on_restart_with_config(next);
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+        if (studio_preset_chip("##port_5022", tr(state.lang, Str::PresetPortStandalone),
+                               state.telemetry.bound_port == 5022, pal, fonts)) {
+            LviConfig next = state.config;
+            next.intercom_port = 5022;
+            state.edit_intercom_port = 5022;
             if (cbs.on_restart_with_config) cbs.on_restart_with_config(next);
         }
         ImGui::Dummy(ImVec2(0.0f, 6.0f));

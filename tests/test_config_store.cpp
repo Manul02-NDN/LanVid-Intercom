@@ -36,10 +36,20 @@ int main() {
     orig.auto_ducking_db = -15.0f;
     orig.noise_gate_enabled = 1;
     orig.noise_gate_db = -38.0f;
+    orig.director_nr_enabled = 1;
+    orig.director_nr_intensity = 0.72f;
+    orig.cameras_nr_enabled = 1;
+    orig.cameras_nr_intensity = 0.45f;
     std::snprintf(orig.slot_labels[0], sizeof(orig.slot_labels[0]), "CAM 1 Wide");
     std::snprintf(orig.slot_labels[2], sizeof(orig.slot_labels[2]), "Lighting");
     orig.slot_groups[0] = LVI_GROUP_A;
     orig.slot_groups[2] = LVI_GROUP_B;
+    orig.slot_nr_enabled[1] = 1;
+    orig.slot_nr_intensity[1] = 0.90f;
+    orig.slot_nr_custom[1] = 1;
+    orig.slot_nr_enabled[3] = 0;
+    orig.slot_nr_intensity[3] = 0.15f;
+    orig.slot_nr_custom[3] = 1;
 
     const std::string json = lvi::ConfigStore::serialize_json(orig);
     LviConfig parsed{};
@@ -64,6 +74,17 @@ int main() {
     CHECK(std::strcmp(parsed.slot_labels[2], "Lighting") == 0);
     CHECK(parsed.slot_groups[0] == LVI_GROUP_A);
     CHECK(parsed.slot_groups[2] == LVI_GROUP_B);
+    CHECK(parsed.director_nr_enabled == 1);
+    CHECK(std::fabs(parsed.director_nr_intensity - 0.72f) < 1e-3f);
+    CHECK(parsed.cameras_nr_enabled == 1);
+    CHECK(std::fabs(parsed.cameras_nr_intensity - 0.45f) < 1e-3f);
+    CHECK(parsed.slot_nr_custom[1] == 1);
+    CHECK(parsed.slot_nr_enabled[1] == 1);
+    CHECK(std::fabs(parsed.slot_nr_intensity[1] - 0.90f) < 1e-3f);
+    CHECK(parsed.slot_nr_custom[3] == 1);
+    CHECK(parsed.slot_nr_enabled[3] == 0);
+    CHECK(std::fabs(parsed.slot_nr_intensity[3] - 0.15f) < 1e-3f);
+    CHECK(parsed.slot_nr_custom[0] == 0);
 
     // Atomic disk save/load round-trip
     namespace fs = std::filesystem;
@@ -77,6 +98,10 @@ int main() {
     CHECK(lvi::ConfigStore::load(tmp_path.string(), loaded));
     CHECK(std::strcmp(loaded.desk_name, orig.desk_name) == 0);
     CHECK(loaded.intercom_port == 5024);
+    CHECK(std::fabs(loaded.director_nr_intensity - 0.72f) < 1e-3f);
+    CHECK(std::fabs(loaded.cameras_nr_intensity - 0.45f) < 1e-3f);
+    CHECK(loaded.slot_nr_custom[1] == 1);
+    CHECK(std::fabs(loaded.slot_nr_intensity[1] - 0.90f) < 1e-3f);
     fs::remove(tmp_path, ec);
 
     std::printf("[PASS] test_config_store\n");

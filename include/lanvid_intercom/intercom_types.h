@@ -103,13 +103,22 @@ typedef struct LviConfig {
     float sidetone_gain;                 /* 0.0..1.0 (default 0.0) */
     float auto_ducking_db;               /* -24.0..0.0 dB (default -12.0) */
     int32_t noise_gate_enabled;          /* 1 = suppress background room noise below threshold */
-    float noise_gate_db;                 /* -70.0..-10.0 dBFS (default -44.0) */
+    float noise_gate_db;                 /* -70.0..-10.0 dBFS (default -48.0) */
     int32_t mic_muted;                   /* 0/1 */
     int32_t listen_muted;                /* 0/1 */
 
-    /* Per-channel labels and partyline groups (1..16) */
+    /* Spectral Noise Suppressor (48 kHz real-time STFT) */
+    int32_t director_nr_enabled;         /* 1 = Director (or Beltpack) TX mic NR active */
+    float director_nr_intensity;         /* 0.0..1.0 (0%..100%, default 0.50) */
+    int32_t cameras_nr_enabled;          /* 1 = Global default RX NR for all cameras */
+    float cameras_nr_intensity;          /* 0.0..1.0 (0%..100%, default 0.50) */
+
+    /* Per-channel labels, partyline groups, and independent noise suppressor (1..16) */
     char slot_labels[LVI_MAX_CHANNELS][32];
-    int32_t slot_groups[LVI_MAX_CHANNELS];  /* LviPartylineGroup */
+    int32_t slot_groups[LVI_MAX_CHANNELS];          /* LviPartylineGroup */
+    int32_t slot_nr_enabled[LVI_MAX_CHANNELS];      /* 0/1 effective per-camera NR enable */
+    float slot_nr_intensity[LVI_MAX_CHANNELS];      /* 0.0..1.0 effective per-camera NR intensity */
+    int32_t slot_nr_custom[LVI_MAX_CHANNELS];       /* 0 = linked to global cameras NR, 1 = custom override */
 
     /* Optional config path override ("none" disables disk I/O) */
     char config_path[256];
@@ -137,6 +146,10 @@ typedef struct LviChannelInfo {
     uint8_t assigned_cam_number;
     uint8_t config_synced;
     char assigned_cam_tag[16];
+    uint8_t nr_enabled;          /* 0/1 per-camera RX noise suppressor active */
+    uint8_t nr_custom;           /* 0 = follows global cameras NR, 1 = custom per-camera override */
+    float nr_intensity;          /* 0.0..1.0 (0%..100%) */
+    float nr_reduction_db;       /* Live smoothed gain reduction in dB (>= 0.0) */
 } LviChannelInfo;
 
 typedef struct LviTelemetry {
@@ -178,6 +191,13 @@ typedef struct LviTelemetry {
     uint8_t audio_input_active;
     uint8_t audio_output_active;
     uint64_t uptime_ms;
+
+    /* Real-time Spectral Noise Suppressor telemetry */
+    uint8_t director_nr_enabled;
+    float director_nr_intensity;
+    float director_nr_reduction_db;
+    uint8_t cameras_nr_enabled;
+    float cameras_nr_intensity;
 } LviTelemetry;
 
 typedef struct LviAudioDevice {

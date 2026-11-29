@@ -23,6 +23,7 @@ void VoiceDsp::reset() noexcept {
     chime_phase_ = 0.0f;
     gate_open_.store(false, std::memory_order_relaxed);
     chime_remaining_.store(0, std::memory_order_relaxed);
+    mic_ns_.reset();
 }
 
 void VoiceDsp::set_mic_gain(float gain) noexcept {
@@ -34,6 +35,11 @@ void VoiceDsp::set_noise_gate(bool enabled, float threshold_db) noexcept {
     gate_open_lin_.store(detail::db_to_linear(th), std::memory_order_relaxed);
     gate_close_lin_.store(detail::db_to_linear(th - 6.0f), std::memory_order_relaxed);
     gate_enabled_.store(enabled, std::memory_order_relaxed);
+}
+
+void VoiceDsp::set_noise_suppressor(bool enabled, float intensity) noexcept {
+    mic_ns_.set_enabled(enabled);
+    mic_ns_.set_intensity(intensity);
 }
 
 void VoiceDsp::trigger_chime() noexcept {
@@ -70,11 +76,19 @@ float VoiceDsp::process_mic(float* samples, int frames, bool& out_gate_open,
     }
     const bool chime_now = (rem > 0);
 
+    // Stage 1: Mic input gain + real-time STFT Spectral Noise Suppressor (before Gate & Chime)
+    if (gain != 1.0f) {
+        for (int i = 0; i < frames; ++i) {
+            samples[i] *= gain;
+        }
+    }
+    mic_ns_.process(samples, frames);
+
     float peak = 0.0f;
     bool open_state = gate_open_.load(std::memory_order_relaxed);
 
     for (int i = 0; i < frames; ++i) {
-        float x = samples[i] * gain;
+        float x = samples[i];
         const float ax = std::fabs(x);
         const float coeff = (ax > env_) ? kEnvAttack : kEnvRelease;
         env_ += (ax - env_) * coeff;

@@ -182,6 +182,47 @@ enum class Str {
     ToastScanComplete,
     ToastRoleSwitched,
 
+    // Spectral Noise Suppressor (Director TX, Global Cameras RX, Per-Camera RX)
+    LabelDirectorNrShort,
+    LabelCamerasNrGlobalShort,
+    BtnApplyAllNr,
+    BtnSyncNr,
+    NrOffShort,
+    LabelBeltpackMicNr,
+    LabelDirectorNrFull,
+    LabelCamerasNrFull,
+    NrPresetOff,
+    NrPresetSoft,
+    NrPresetStudio,
+    NrPresetStrong,
+    TooltipCamNrGlobalFmt,
+    TooltipCamNrCustomFmt,
+    ToastNrAppliedAll,
+    ChipNrStatus,
+
+    // Clear Multi-Device Connections & Routing UX
+    ConnDirectorTitle,
+    ConnBeltpackTitle,
+    ConnDirectorSubFmt,
+    ConnBeltpackSubFmt,
+    BtnCopyIpPort,
+    BtnSwitchToBeltpack,
+    BtnSwitchToDirector,
+    DirectorWaitingFmt,
+    DirectorAddressCaption,
+    GuideTitle,
+    GuideStepPhoneTitle,
+    GuideStepPhoneFmt,
+    GuideStepPcTitle,
+    GuideStepPcFmt,
+    GuideStepMultiTitle,
+    GuideStepMultiDesc,
+    DirectorBeltpackFooterHint,
+    DockWaitingDevicesFmt,
+    DockReadyOnlineFmt,
+    DockTalkingAllFmt,
+    DockTalkingToFmt,
+
     Count
 };
 

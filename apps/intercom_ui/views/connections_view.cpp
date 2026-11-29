@@ -175,65 +175,94 @@ void render_connections_view(AppState& state, const StudioPalette& pal, const St
     ImGui::SetCursorPos(ImVec2(margin_x, 22.0f));
     ImGui::BeginGroup();
 
-    // ---- Header & Top-Right Action Buttons (matching LanVid Monitor Sources view) ----
+    // ---- Role-Aware Header & Top-Right Action Buttons ----
+    const bool is_director = (state.config.role == LVI_ROLE_DIRECTOR);
+    const std::string lan_ip = state.local_lan_ip.empty() ? "127.0.0.1" : state.local_lan_ip;
+    const uint16_t live_port =
+        state.telemetry.bound_port ? state.telemetry.bound_port : state.config.intercom_port;
+
     const ImVec2 hdr_start = ImGui::GetCursorScreenPos();
     if (fonts.title) ImGui::PushFont(fonts.title);
-    ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::ConnPageTitle));
+    ImGui::TextColored(pal.text_primary, "%s",
+                       tr(state.lang, is_director ? Str::ConnDirectorTitle : Str::ConnBeltpackTitle));
     if (fonts.title) ImGui::PopFont();
 
-    char subtitle[160];
-    if (state.config.role == LVI_ROLE_DIRECTOR) {
-        std::snprintf(subtitle, sizeof(subtitle), tr(state.lang, Str::ConnPageSubtitleDirectorFmt),
-                      unsigned(state.telemetry.online_count),
-                      unsigned(state.telemetry.bound_port));
+    char subtitle[192];
+    if (is_director) {
+        std::snprintf(subtitle, sizeof(subtitle), tr(state.lang, Str::ConnDirectorSubFmt),
+                      unsigned(state.telemetry.online_count), lan_ip.c_str(), unsigned(live_port));
     } else {
-        std::snprintf(subtitle, sizeof(subtitle), tr(state.lang, Str::ConnPageSubtitleBeltpackFmt),
+        std::snprintf(subtitle, sizeof(subtitle), tr(state.lang, Str::ConnBeltpackSubFmt),
+                      unsigned(state.config.station_id), state.config.station_label,
                       state.config.studio_ip, unsigned(state.config.studio_port));
     }
     ImGui::TextColored(pal.text_muted, "%s", subtitle);
 
-    const char* qr_lbl = tr(state.lang, Str::BtnQrPair);
-    const char* ip_lbl = tr(state.lang, Str::BtnConnectByIp);
-    const char* scan_lbl = tr(state.lang, Str::BtnRefreshScan);
-    const float qr_w = ImGui::CalcTextSize(qr_lbl).x + 26.0f;
-    const float ip_w = ImGui::CalcTextSize(ip_lbl).x + 24.0f;
-    const float scan_w = ImGui::CalcTextSize(scan_lbl).x + 24.0f;
-    const float right_total = scan_w + 8.0f + ip_w + 8.0f + qr_w;
-    ImGui::SetCursorScreenPos(ImVec2(hdr_start.x + content_w - right_total, hdr_start.y + 8.0f));
-
-    if (studio_secondary_button("##conn_scan_btn", scan_lbl, pal, 32.0f, scan_w)) {
-        if (cbs.on_scan_lan) cbs.on_scan_lan();
-    }
-    ImGui::SameLine(0.0f, 8.0f);
-    if (studio_secondary_button("##conn_ip_btn", ip_lbl, pal, 32.0f, ip_w)) {
-        state.show_manual_connect_modal = true;
-    }
-    ImGui::SameLine(0.0f, 8.0f);
-    if (studio_primary_button("##conn_qr_btn", qr_lbl, pal, 32.0f, qr_w)) {
-        state.show_qr_modal = true;
+    if (is_director) {
+        const char* copy_lbl = tr(state.lang, Str::BtnCopyIpPort);
+        const char* qr_lbl = tr(state.lang, Str::BtnQrPair);
+        const float copy_w = ImGui::CalcTextSize(copy_lbl).x + 24.0f;
+        const float qr_w = ImGui::CalcTextSize(qr_lbl).x + 26.0f;
+        const float right_total = copy_w + 8.0f + qr_w;
+        ImGui::SetCursorScreenPos(ImVec2(hdr_start.x + content_w - right_total, hdr_start.y + 8.0f));
+        if (studio_secondary_button("##conn_copy_ip_top", copy_lbl, pal, 32.0f, copy_w)) {
+            if (cbs.on_copy_ip_port) cbs.on_copy_ip_port();
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        if (studio_primary_button("##conn_qr_btn", qr_lbl, pal, 32.0f, qr_w)) {
+            state.show_qr_modal = true;
+        }
+    } else {
+        const char* scan_lbl = tr(state.lang, Str::BtnRefreshScan);
+        const char* dir_lbl = tr(state.lang, Str::BtnSwitchToDirector);
+        const float scan_w = ImGui::CalcTextSize(scan_lbl).x + 24.0f;
+        const float dir_w = ImGui::CalcTextSize(dir_lbl).x + 24.0f;
+        const float right_total = scan_w + 8.0f + dir_w;
+        ImGui::SetCursorScreenPos(ImVec2(hdr_start.x + content_w - right_total, hdr_start.y + 8.0f));
+        if (studio_primary_button("##conn_scan_btn", scan_lbl, pal, 32.0f, scan_w)) {
+            if (cbs.on_scan_lan) cbs.on_scan_lan();
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        if (studio_secondary_button("##conn_to_dir_btn", dir_lbl, pal, 32.0f, dir_w)) {
+            if (cbs.on_switch_role) cbs.on_switch_role(LVI_ROLE_DIRECTOR);
+        }
     }
 
     ImGui::SetCursorScreenPos(ImVec2(hdr_start.x, hdr_start.y + 66.0f));
 
-    // ---- Two-Column Layout (Left 58%: Stations & Desks, Right 42%: QR & Manual Pairing) ----
+    // ---- Two-Column Role-Specific Layout ----
     const float col_gap = 18.0f;
-    const float left_w = std::floor((content_w - col_gap) * 0.58f);
+    const float left_w = std::floor((content_w - col_gap) * (is_director ? 0.52f : 0.56f));
     const float right_w = content_w - col_gap - left_w;
     const ImVec2 cols_top = ImGui::GetCursorScreenPos();
 
-    // LEFT COLUMN
-    ImGui::BeginGroup();
-    if (state.config.role == LVI_ROLE_DIRECTOR) {
+    if (is_director) {
+        // ============================================================
+        // DIRECTOR MODE: Left = Connected Devices | Right = Desk Address, QR & 3-Step Multi-Device Guide
+        // ============================================================
+        ImGui::BeginGroup();
         if (fonts.small) ImGui::PushFont(fonts.small);
-        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ColConnectedStations));
+        char st_hdr[96];
+        std::snprintf(st_hdr, sizeof(st_hdr), "%s (%u / %d)",
+                      tr(state.lang, Str::ColConnectedStations),
+                      unsigned(state.telemetry.online_count), LVI_MAX_CHANNELS);
+        ImGui::TextColored(pal.text_secondary, "%s", st_hdr);
         if (fonts.small) ImGui::PopFont();
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
         if (begin_studio_card("##stations_list_card", ImVec2(left_w, 0.0f), pal, 16.0f, 14.0f, true)) {
             char proto_lbl[64];
-            std::snprintf(proto_lbl, sizeof(proto_lbl), "LanVid LVSP v1 · Intercom :%u",
-                          unsigned(state.telemetry.bound_port));
-            studio_badge(proto_lbl, pal.accent_blue_bg, pal.accent_blue_text, fonts);
+            std::snprintf(proto_lbl, sizeof(proto_lbl), "Intercom UDP :%u", unsigned(live_port));
+            studio_badge(proto_lbl, pal.accent_green_bg, pal.accent_green_text, fonts);
+            ImGui::SameLine(0.0f, 6.0f);
+            studio_badge("LAN :5025 + mDNS",
+                         (state.config.enable_discovery || state.config.enable_mdns)
+                             ? pal.accent_blue_bg
+                             : pal.bg_pill_track,
+                         (state.config.enable_discovery || state.config.enable_mdns)
+                             ? pal.accent_blue_text
+                             : pal.text_muted,
+                         fonts);
             ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
             std::vector<const LviChannelInfo*> active_st;
@@ -244,11 +273,14 @@ void render_connections_view(AppState& state, const StudioPalette& pal, const St
             }
 
             if (active_st.empty()) {
-                ImGui::Dummy(ImVec2(0.0f, 12.0f));
+                ImGui::Dummy(ImVec2(0.0f, 16.0f));
+                char wait_txt[256];
+                std::snprintf(wait_txt, sizeof(wait_txt), tr(state.lang, Str::DirectorWaitingFmt),
+                              lan_ip.c_str(), unsigned(live_port));
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + left_w - 40.0f);
-                ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::EmptyStationsHint));
+                ImGui::TextColored(pal.text_secondary, "%s", wait_txt);
                 ImGui::PopTextWrapPos();
-                ImGui::Dummy(ImVec2(0.0f, 14.0f));
+                ImGui::Dummy(ImVec2(0.0f, 18.0f));
             } else {
                 int idx = 0;
                 for (const LviChannelInfo* cp : active_st) {
@@ -257,136 +289,200 @@ void render_connections_view(AppState& state, const StudioPalette& pal, const St
             }
         }
         end_studio_card();
-        ImGui::Dummy(ImVec2(0.0f, 16.0f));
-    }
+        ImGui::EndGroup();
 
-    // Discovered LAN Desks card (always visible so users can jump into Beltpack mode in 1 click)
-    if (fonts.small) ImGui::PushFont(fonts.small);
-    ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ColDiscoveredDesks));
-    if (fonts.small) ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        // RIGHT COLUMN: Prominent IP:Port Address + QR + 3-Step Multi-Device Guide
+        ImGui::SetCursorScreenPos(ImVec2(cols_top.x + left_w + col_gap, cols_top.y));
+        ImGui::BeginGroup();
+        if (fonts.small) ImGui::PushFont(fonts.small);
+        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ColPairingCard));
+        if (fonts.small) ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
-    if (begin_studio_card("##desks_list_card", ImVec2(left_w, 0.0f), pal, 16.0f, 14.0f, true)) {
-        if (state.discovered_desks.empty()) {
+        if (begin_studio_card("##pair_desk_card", ImVec2(right_w, 0.0f), pal, 18.0f, 14.0f, true)) {
+            const float inner_w = ImGui::GetContentRegionAvail().x;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+
+            // 1. Prominent Address Box (clear IP : Port at a glance!)
+            const ImVec2 ab0 = ImGui::GetCursorScreenPos();
+            const float ab_h = 64.0f;
+            const ImVec2 ab1(ab0.x + inner_w, ab0.y + ab_h);
+            dl->AddRectFilled(ab0, ab1, to_u32(pal.bg_inset), 11.0f);
+            dl->AddRect(ab0, ab1, to_u32(pal.accent_blue), 11.0f);
+
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            dl->AddCircleFilled(ImVec2(ab0.x + 16.0f, ab0.y + 18.0f), 3.6f, to_u32(pal.accent_green), 10);
+            dl->AddText(ImVec2(ab0.x + 26.0f, ab0.y + 11.0f), to_u32(pal.text_muted),
+                        tr(state.lang, Str::DirectorAddressCaption));
+            if (fonts.small) ImGui::PopFont();
+
+            char addr_big[96];
+            std::snprintf(addr_big, sizeof(addr_big), "%s : %u", lan_ip.c_str(), unsigned(live_port));
+            if (fonts.medium) ImGui::PushFont(fonts.medium);
+            dl->AddText(ImVec2(ab0.x + 14.0f, ab0.y + 33.0f), to_u32(pal.text_primary), addr_big);
+            if (fonts.medium) ImGui::PopFont();
+
+            const char* cp_lbl = tr(state.lang, Str::BtnCopyIpPort);
+            const float cp_w = ImGui::CalcTextSize(cp_lbl).x + 20.0f;
+            ImGui::SetCursorScreenPos(ImVec2(ab1.x - cp_w - 12.0f, ab0.y + (ab_h - 30.0f) * 0.5f));
+            if (studio_secondary_button("##copy_ip_port_box", cp_lbl, pal, 30.0f, cp_w, true)) {
+                if (cbs.on_copy_ip_port) cbs.on_copy_ip_port();
+            }
+            ImGui::SetCursorScreenPos(ab0);
+            ImGui::Dummy(ImVec2(inner_w, ab_h + 10.0f));
+
+            // 2. Centered QR Code + Copy URI
+            const float qr_px = 136.0f;
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (inner_w - qr_px) * 0.5f));
+            draw_qr_box(state.qr_uri, qr_px);
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            if (studio_secondary_button("##copy_uri_btn", tr(state.lang, Str::ConnectCopyAddress), pal,
+                                        28.0f, inner_w)) {
+                if (cbs.on_copy_address) cbs.on_copy_address();
+            }
+
             ImGui::Dummy(ImVec2(0.0f, 12.0f));
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + left_w - 40.0f);
-            ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::EmptyDesksHint));
+            ImGui::Separator();
+            ImGui::Dummy(ImVec2(0.0f, 10.0f));
+
+            // 3. Crystal-clear 3-Step Multi-Device Guide
+            ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::GuideTitle));
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+            auto draw_step = [&](const char* num, const ImVec4& bg, const ImVec4& fg,
+                                 const char* title, const char* body) {
+                const ImVec2 sp = ImGui::GetCursorScreenPos();
+                dl->AddRectFilled(sp, ImVec2(sp.x + 22.0f, sp.y + 22.0f), to_u32(bg), 6.0f);
+                if (fonts.small) ImGui::PushFont(fonts.small);
+                const ImVec2 nsz = ImGui::CalcTextSize(num);
+                dl->AddText(ImVec2(sp.x + (22.0f - nsz.x) * 0.5f, sp.y + (22.0f - nsz.y) * 0.5f),
+                            to_u32(fg), num);
+                if (fonts.small) ImGui::PopFont();
+
+                ImGui::SetCursorScreenPos(ImVec2(sp.x + 30.0f, sp.y));
+                ImGui::BeginGroup();
+                ImGui::TextColored(pal.text_primary, "%s", title);
+                if (fonts.small) ImGui::PushFont(fonts.small);
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(120.0f, inner_w - 34.0f));
+                ImGui::TextColored(pal.text_muted, "%s", body);
+                ImGui::PopTextWrapPos();
+                if (fonts.small) ImGui::PopFont();
+                ImGui::EndGroup();
+                ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            };
+
+            const char* desk_nm = state.config.desk_name[0] ? state.config.desk_name : "LanVid Intercom";
+            char s1[256], s2[256];
+            std::snprintf(s1, sizeof(s1), tr(state.lang, Str::GuideStepPhoneFmt), desk_nm,
+                          lan_ip.c_str(), unsigned(live_port));
+            std::snprintf(s2, sizeof(s2), tr(state.lang, Str::GuideStepPcFmt), lan_ip.c_str(),
+                          unsigned(live_port));
+
+            draw_step("1", pal.accent_green_bg, pal.accent_green_text,
+                      tr(state.lang, Str::GuideStepPhoneTitle), s1);
+            draw_step("2", pal.accent_blue_bg, pal.accent_blue_text,
+                      tr(state.lang, Str::GuideStepPcTitle), s2);
+            draw_step("3", pal.accent_purple_bg, pal.accent_purple,
+                      tr(state.lang, Str::GuideStepMultiTitle), tr(state.lang, Str::GuideStepMultiDesc));
+
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            ImGui::Separator();
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+            // Subtle role-switch footer (no accidental Beltpack connect form inside Director mode!)
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner_w);
+            ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::DirectorBeltpackFooterHint));
             ImGui::PopTextWrapPos();
-            ImGui::Dummy(ImVec2(0.0f, 14.0f));
-        } else {
-            int idx = 0;
-            for (const auto& d : state.discovered_desks) {
-                draw_desk_row(d, idx++, state, pal, fonts, cbs);
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            if (studio_secondary_button("##switch_to_bp_btn", tr(state.lang, Str::BtnSwitchToBeltpack),
+                                        pal, 28.0f, inner_w)) {
+                if (cbs.on_switch_role) cbs.on_switch_role(LVI_ROLE_BELTPACK);
             }
         }
-    }
-    end_studio_card();
-    ImGui::EndGroup();
-
-    // RIGHT COLUMN: Pairing QR Card + Manual Beltpack Connect
-    ImGui::SetCursorScreenPos(ImVec2(cols_top.x + left_w + col_gap, cols_top.y));
-    ImGui::BeginGroup();
-    if (fonts.small) ImGui::PushFont(fonts.small);
-    ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ColPairingCard));
-    if (fonts.small) ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0.0f, 4.0f));
-
-    if (begin_studio_card("##pair_desk_card", ImVec2(right_w, 0.0f), pal, 18.0f, 14.0f, true)) {
-        const float inner_w = ImGui::GetContentRegionAvail().x;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const ImVec2 hp = ImGui::GetCursorScreenPos();
-        dl->AddRectFilled(hp, ImVec2(hp.x + 34.0f, hp.y + 34.0f), to_u32(pal.accent_blue_bg), 9.0f);
-        draw_icon_headset(dl, ImVec2(hp.x + 17.0f, hp.y + 17.0f), 15.0f,
-                          to_u32(pal.accent_blue_text));
-        dl->AddText(ImVec2(hp.x + 46.0f, hp.y + 1.0f), to_u32(pal.text_primary),
-                    state.config.desk_name[0] ? state.config.desk_name : "LanVid Intercom");
+        end_studio_card();
+        ImGui::EndGroup();
+    } else {
+        // ============================================================
+        // BELTPACK MODE: Left = Discovered Director Desks | Right = Manual IP Connect
+        // ============================================================
+        ImGui::BeginGroup();
         if (fonts.small) ImGui::PushFont(fonts.small);
-        char ep[96];
-        std::snprintf(ep, sizeof(ep), "Intercom UDP :%u · Discovery :%u",
-                      unsigned(state.telemetry.bound_port), unsigned(state.config.discovery_port));
-        dl->AddCircleFilled(ImVec2(hp.x + 50.0f, hp.y + 25.0f), 3.2f, to_u32(pal.accent_green), 10);
-        dl->AddText(ImVec2(hp.x + 58.0f, hp.y + 18.5f), to_u32(pal.text_muted), ep);
-        if (fonts.small) ImGui::PopFont();
-        ImGui::Dummy(ImVec2(inner_w, 42.0f));
-
-        const float qr_px = 152.0f;
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (inner_w - qr_px) * 0.5f));
-        draw_qr_box(state.qr_uri, qr_px);
-        ImGui::Dummy(ImVec2(0.0f, 6.0f));
-
-        if (fonts.small) ImGui::PushFont(fonts.small);
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner_w);
-        ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::ConnectQrHint));
-        ImGui::PopTextWrapPos();
-        if (fonts.small) ImGui::PopFont();
-
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
-        if (studio_secondary_button("##copy_uri_btn", tr(state.lang, Str::ConnectCopyAddress), pal,
-                                    30.0f, inner_w)) {
-            if (cbs.on_copy_address) cbs.on_copy_address();
-        }
-
-        ImGui::Dummy(ImVec2(0.0f, 14.0f));
-        ImGui::Separator();
-        ImGui::Dummy(ImVec2(0.0f, 10.0f));
-
-        if (fonts.small) ImGui::PushFont(fonts.small);
-        ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::ConnectDiscoveryServices));
+        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ColDiscoveredDesks));
         if (fonts.small) ImGui::PopFont();
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
-        studio_badge("UDP :5025",
-                     state.config.enable_discovery ? pal.accent_green_bg : pal.bg_pill_track,
-                     state.config.enable_discovery ? pal.accent_green_text : pal.text_muted, fonts);
-        ImGui::SameLine(0.0f, 6.0f);
-        studio_badge("UDP :5023",
-                     state.config.enable_video_discovery ? pal.accent_green_bg : pal.bg_pill_track,
-                     state.config.enable_video_discovery ? pal.accent_green_text : pal.text_muted,
-                     fonts);
-        ImGui::SameLine(0.0f, 6.0f);
-        studio_badge("mDNS _lanvid._udp",
-                     state.config.enable_mdns ? pal.accent_blue_bg : pal.bg_pill_track,
-                     state.config.enable_mdns ? pal.accent_blue_text : pal.text_muted, fonts);
-
-        ImGui::Dummy(ImVec2(0.0f, 14.0f));
-        ImGui::Separator();
-        ImGui::Dummy(ImVec2(0.0f, 10.0f));
-
-        // Quick Beltpack Direct Connect form
-        ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::ManualConnectTitle));
-        if (fonts.small) ImGui::PushFont(fonts.small);
-        ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::ManualConnectSubtitle));
-        if (fonts.small) ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0.0f, 6.0f));
-
-        ImGui::SetNextItemWidth(std::max(120.0f, inner_w - 94.0f));
-        ImGui::InputTextWithHint("##bp_ip_in", "192.168.1.24", state.edit_studio_ip,
-                                 sizeof(state.edit_studio_ip));
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetNextItemWidth(88.0f);
-        ImGui::InputInt("##bp_port_in", &state.edit_studio_port, 0, 0);
-        state.edit_studio_port = std::clamp(state.edit_studio_port, 1024, 65535);
-
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
-        ImGui::SetNextItemWidth(116.0f);
-        ImGui::InputInt("##bp_id_in", &state.edit_station_id, 1, 1);
-        state.edit_station_id = std::clamp(state.edit_station_id, 1, LVI_MAX_CHANNELS);
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetNextItemWidth(std::max(100.0f, inner_w - 122.0f));
-        ImGui::InputTextWithHint("##bp_lbl_in", "OP 1", state.edit_station_label,
-                                 sizeof(state.edit_station_label));
-
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
-        if (studio_primary_button("##bp_connect_now", tr(state.lang, Str::BtnConnectNow), pal, 32.0f,
-                                  inner_w)) {
-            if (cbs.on_connect_beltpack) {
-                cbs.on_connect_beltpack(state.edit_studio_ip, uint16_t(state.edit_studio_port),
-                                        uint32_t(state.edit_station_id), state.edit_station_label);
+        if (begin_studio_card("##desks_list_card", ImVec2(left_w, 0.0f), pal, 16.0f, 14.0f, true)) {
+            if (state.discovered_desks.empty()) {
+                ImGui::Dummy(ImVec2(0.0f, 12.0f));
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + left_w - 40.0f);
+                ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::EmptyDesksHint));
+                ImGui::PopTextWrapPos();
+                ImGui::Dummy(ImVec2(0.0f, 14.0f));
+            } else {
+                int idx = 0;
+                for (const auto& d : state.discovered_desks) {
+                    draw_desk_row(d, idx++, state, pal, fonts, cbs);
+                }
             }
         }
+        end_studio_card();
+        ImGui::EndGroup();
+
+        // RIGHT COLUMN: Manual Connect to Director Desk
+        ImGui::SetCursorScreenPos(ImVec2(cols_top.x + left_w + col_gap, cols_top.y));
+        ImGui::BeginGroup();
+        if (fonts.small) ImGui::PushFont(fonts.small);
+        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::ManualConnectTitle));
+        if (fonts.small) ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+
+        if (begin_studio_card("##bp_manual_card", ImVec2(right_w, 0.0f), pal, 18.0f, 14.0f, true)) {
+            const float inner_w = ImGui::GetContentRegionAvail().x;
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner_w);
+            ImGui::TextColored(pal.text_muted, "%s", tr(state.lang, Str::ManualConnectSubtitle));
+            ImGui::PopTextWrapPos();
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 10.0f));
+
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStudioIp));
+            ImGui::SetNextItemWidth(inner_w);
+            ImGui::InputTextWithHint("##bp_ip_in", "192.168.1.24", state.edit_studio_ip,
+                                     sizeof(state.edit_studio_ip));
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStudioPort));
+            ImGui::SetNextItemWidth(120.0f);
+            ImGui::InputInt("##bp_port_in", &state.edit_studio_port, 0, 0);
+            state.edit_studio_port = std::clamp(state.edit_studio_port, 1024, 65535);
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStationName));
+            ImGui::SetNextItemWidth(inner_w);
+            ImGui::InputTextWithHint("##bp_lbl_in", "OP 1", state.edit_station_label,
+                                     sizeof(state.edit_station_label));
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+            ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStationId));
+            ImGui::SetNextItemWidth(120.0f);
+            ImGui::InputInt("##bp_id_in", &state.edit_station_id, 1, 1);
+            state.edit_station_id = std::clamp(state.edit_station_id, 1, LVI_MAX_CHANNELS);
+
+            ImGui::Dummy(ImVec2(0.0f, 12.0f));
+            if (studio_primary_button("##bp_connect_now", tr(state.lang, Str::BtnConnectNow), pal,
+                                      34.0f, inner_w)) {
+                if (cbs.on_connect_beltpack) {
+                    cbs.on_connect_beltpack(state.edit_studio_ip, uint16_t(state.edit_studio_port),
+                                            uint32_t(state.edit_station_id),
+                                            state.edit_station_label);
+                }
+            }
+        }
+        end_studio_card();
+        ImGui::EndGroup();
     }
-    end_studio_card();
-    ImGui::EndGroup();
 
     ImGui::Dummy(ImVec2(0.0f, 24.0f));
     ImGui::EndGroup();

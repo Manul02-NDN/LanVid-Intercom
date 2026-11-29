@@ -118,6 +118,8 @@ int main(int argc, char** argv) {
         app.engine().set_channel_tally(0, LVI_TALLY_PROGRAM, true);
         app.engine().set_channel_tally(1, LVI_TALLY_PREVIEW, false);
         app.engine().set_channel_talk(0, true);
+        app.engine().set_channel_nr(1, true, 0.85f, true);
+        app.engine().set_channel_nr(2, false, 0.0f, true);
 
         demo_thread = std::thread([port, &stop_demo, &app]() {
             LvTallyIntercomHandle* c1 =
@@ -207,7 +209,7 @@ int main(int argc, char** argv) {
                 app.set_tab(lvi::ui::ActiveTab::Monitoring);
                 app.state().pending_monitoring_scroll_y = 0.0f;
             } else if (frame_count == 112) {
-                app.state().pending_monitoring_scroll_y = 650.0f;
+                app.state().pending_monitoring_scroll_y = 430.0f;
             } else if (frame_count == 128) {
                 app.set_theme(lvi::ui::UiThemeMode::Light);
                 app.set_tab(lvi::ui::ActiveTab::Intercom);

@@ -79,6 +79,17 @@ void IntercomApp::sync_edit_fields_from_config() {
     std::snprintf(state_.edit_station_label, sizeof(state_.edit_station_label), "%s",
                   state_.config.station_label);
     state_.edit_wifi_stagger_us = int(state_.config.wifi_stagger_us);
+
+    // Extract resolved LAN IP from connection QR URI ("host=...") for crisp UI display
+    state_.local_lan_ip = "127.0.0.1";
+    const auto hpos = state_.qr_uri.find("host=");
+    if (hpos != std::string::npos) {
+        const size_t start = hpos + 5;
+        const size_t end = state_.qr_uri.find('&', start);
+        const std::string extracted =
+            state_.qr_uri.substr(start, end == std::string::npos ? std::string::npos : (end - start));
+        if (!extracted.empty()) state_.local_lan_ip = extracted;
+    }
 }
 
 bool IntercomApp::init(SDL_Window* window, SDL_Renderer* renderer, const AppLaunchOptions& opts) {
@@ -173,6 +184,9 @@ void IntercomApp::switch_role(LviRole role, uint64_t now_ms) {
     LviConfig next = state_.config;
     next.role = int32_t(role);
     restart_with_config(next, now_ms);
+    if (role == LVI_ROLE_BELTPACK && !disable_config_io_) {
+        state_.discovered_desks = lvi::Intercom::scan_lan_desks(350, 0);
+    }
     state_.show_toast(tr(state_.lang, Str::ToastRoleSwitched), now_ms);
 }
 
@@ -388,6 +402,28 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
             engine_.set_exclusive_pgm_tally(ex);
             if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
         };
+        icbs.on_director_nr_changed = [&](bool en, float inten) {
+            state_.config.director_nr_enabled = en ? 1 : 0;
+            state_.config.director_nr_intensity = inten;
+            engine_.set_director_nr(en, inten);
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        icbs.on_cameras_global_nr_changed = [&](bool en, float inten) {
+            engine_.set_cameras_global_nr(en, inten);
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        icbs.on_apply_global_nr_all = [&]() {
+            engine_.apply_global_nr_to_all_channels();
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+            state_.show_toast(tr(state_.lang, Str::ToastNrAppliedAll), now_ms);
+        };
+        icbs.on_channel_nr_changed = [&](uint32_t slot, bool en, float inten, bool is_custom) {
+            engine_.set_channel_nr(slot, en, inten, is_custom);
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
         icbs.on_channel_talk_changed = [&](uint32_t slot, bool on) {
             engine_.set_channel_talk(slot, on);
         };
@@ -413,7 +449,7 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         icbs.on_open_connections_tab = [&]() { state_.tab = ActiveTab::Connections; };
         icbs.on_retry_port_5022 = [&]() {
             LviConfig next = state_.config;
-            next.intercom_port = 5022;
+            next.intercom_port = 5024;
             restart_with_config(next, now_ms);
         };
         render_intercom_view(state_, now_ms, pal, fonts_, icbs);
@@ -421,14 +457,33 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         ConnectionsViewCallbacks ccbs;
         ccbs.on_scan_lan = [&]() {
             state_.nics = lvi::Intercom::list_network_interfaces(false);
-            state_.discovered_desks = lvi::Intercom::scan_lan_desks(350, 0);
+            auto found = lvi::Intercom::scan_lan_desks(350, 0);
+            if (state_.config.role == LVI_ROLE_DIRECTOR) {
+                const uint16_t bp = state_.telemetry.bound_port;
+                found.erase(std::remove_if(found.begin(), found.end(), [&](const LviDiscoveredDesk& d) {
+                                return d.port == bp &&
+                                       (std::strcmp(d.ip, "127.0.0.1") == 0 ||
+                                        state_.local_lan_ip == d.ip);
+                            }),
+                            found.end());
+            }
+            state_.discovered_desks = std::move(found);
             state_.qr_uri = engine_.connection_qr_uri();
+            sync_edit_fields_from_config();
             state_.show_toast(tr(state_.lang, Str::ToastScanComplete), now_ms);
         };
         ccbs.on_copy_address = [&]() {
             SDL_SetClipboardText(state_.qr_uri.c_str());
             state_.show_toast(tr(state_.lang, Str::ToastCopiedClipboard), now_ms);
         };
+        ccbs.on_copy_ip_port = [&]() {
+            const uint16_t bp =
+                state_.telemetry.bound_port ? state_.telemetry.bound_port : state_.config.intercom_port;
+            const std::string ep = state_.local_lan_ip + ":" + std::to_string(bp);
+            SDL_SetClipboardText(ep.c_str());
+            state_.show_toast(tr(state_.lang, Str::ToastCopiedClipboard), now_ms);
+        };
+        ccbs.on_switch_role = [&](LviRole r) { switch_role(r, now_ms); };
         ccbs.on_channel_talk_toggle = [&](uint32_t slot, bool on) {
             engine_.set_channel_talk(slot, on);
         };
@@ -479,6 +534,23 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
             state_.config.noise_gate_db = db;
             engine_.set_noise_gate(en, db);
             if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        mcbs.on_director_nr_changed = [&](bool en, float inten) {
+            state_.config.director_nr_enabled = en ? 1 : 0;
+            state_.config.director_nr_intensity = inten;
+            engine_.set_director_nr(en, inten);
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        mcbs.on_cameras_global_nr_changed = [&](bool en, float inten) {
+            engine_.set_cameras_global_nr(en, inten);
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        mcbs.on_apply_global_nr_all = [&]() {
+            engine_.apply_global_nr_to_all_channels();
+            state_.config = engine_.config();
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+            state_.show_toast(tr(state_.lang, Str::ToastNrAppliedAll), now_ms);
         };
         mcbs.on_ducking_db_changed = [&](float db) {
             state_.config.auto_ducking_db = db;

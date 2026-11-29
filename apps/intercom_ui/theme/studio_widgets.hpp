@@ -39,7 +39,8 @@ bool studio_slider_int(const char* id, int* value, int min_v, int max_v, const S
                        float width);
 
 bool studio_slider_float(const char* id, float* value, float min_v, float max_v,
-                         const StudioPalette& pal, float width);
+                         const StudioPalette& pal, float width,
+                         const ImVec4* fill_color_override = nullptr, bool dimmed = false);
 
 void studio_kpi_card(const char* id, float width, float height, const char* title,
                      const char* right_badge, const char* big_value, const char* unit,

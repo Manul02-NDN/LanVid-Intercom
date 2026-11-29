@@ -17,6 +17,9 @@ struct MonitoringViewCallbacks {
     std::function<void(bool)> on_listen_mute_changed;
     std::function<void(float)> on_sidetone_changed;
     std::function<void(bool, float)> on_noise_gate_changed;
+    std::function<void(bool, float)> on_director_nr_changed;
+    std::function<void(bool, float)> on_cameras_global_nr_changed;
+    std::function<void()> on_apply_global_nr_all;
     std::function<void(float)> on_ducking_db_changed;
     std::function<void(const std::string&, const std::string&)> on_audio_devices_changed;
     std::function<void(bool, uint32_t)> on_wifi_redundancy_changed;
