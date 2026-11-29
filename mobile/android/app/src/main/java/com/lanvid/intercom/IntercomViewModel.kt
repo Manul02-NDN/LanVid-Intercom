@@ -109,6 +109,8 @@ class IntercomViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private var fgsStarted = false
+
     fun connect(ip: String, port: Int, deskName: String? = null) {
         val cleanIp = ip.trim()
         if (cleanIp.isEmpty()) return
@@ -154,7 +156,7 @@ class IntercomViewModel(app: Application) : AndroidViewModel(app) {
         audioEngine.setSpeakerOutput(_ui.value.speakerOut)
         audioEngine.start()
         startPollThread()
-        runCatching { IntercomForegroundService.start(getApplication(), name) }
+        fgsStarted = runCatching { IntercomForegroundService.start(getApplication(), name) }.isSuccess
         showToast(if (s.langUk) "Підключено до $name" else "Connected to $name")
     }
 
@@ -164,7 +166,10 @@ class IntercomViewModel(app: Application) : AndroidViewModel(app) {
         pollThread = null
         audioEngine.stop()
         IntercomNative.nativeDisconnect()
-        runCatching { IntercomForegroundService.stop(getApplication()) }
+        if (fgsStarted) {
+            fgsStarted = false
+            runCatching { IntercomForegroundService.stop(getApplication()) }
+        }
         _ui.update {
             it.copy(
                 isConnected = false,

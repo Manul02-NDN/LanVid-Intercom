@@ -22,7 +22,10 @@ class IntercomForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            // stopSelf(startId), not stopSelf(): a startForegroundService() queued right after this STOP
+            // (connect() = disconnect() + connect) must still reach startForeground(), otherwise Android
+            // kills the app with ForegroundServiceDidNotStartInTimeException.
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
