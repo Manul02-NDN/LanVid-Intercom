@@ -20,5 +20,5 @@ open LanVidIntercom.xcodeproj # оберіть ваш iPhone та натисні
 Відкрийте папку `mobile/android` в **Android Studio** (потрібен Android NDK + CMake 3.22+) або зберіть через Gradle:
 ```bash
 cd mobile/android
-LANVID_SDK_ROOT=/path/to/lanvid ./gradlew assembleDebug
+LANVID_SDK_ROOT=/path/to/lanvid gradle assembleDebug   # Gradle 9.x + JDK 21 (wrapper не включено)
 ```

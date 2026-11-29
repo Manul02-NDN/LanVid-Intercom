@@ -7,3 +7,13 @@ _deps/
 *.swp
 compile_commands.json
 screenshots/
+
+# Android / Gradle build state (mobile/android)
+.gradle/
+.kotlin/
+.cxx/
+local.properties
+*.keystore
+*.jks
+# XcodeGen derived data
+mobile/ios/build/

@@ -4,7 +4,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SDK_ROOT="${LANVID_SDK_ROOT:-/Users/pasha_mac/LanVid/lanvid}"
+SDK_ROOT="${LANVID_SDK_ROOT:-}"
+if [ -z "$SDK_ROOT" ]; then
+  for cand in "$HERE/../../_deps/lanvid" "$HERE/../../../lanvid" "$HOME/LanVid/lanvid"; do
+    if [ -f "$cand/CMakeLists.txt" ]; then SDK_ROOT="$(cd "$cand" && pwd)"; break; fi
+  done
+fi
 if [ ! -f "$SDK_ROOT/CMakeLists.txt" ]; then
   echo "LanVidSDK source tree not found at: $SDK_ROOT" >&2
   echo "Set LANVID_SDK_ROOT=/path/to/lanvid and retry." >&2

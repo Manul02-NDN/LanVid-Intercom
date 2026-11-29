@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.lanvid.intercom"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"  // same NDK as LanVid Camera & SDK AARs (CI installs only this one)
 
     defaultConfig {
         applicationId = "com.manul02.lanvid.intercom"
