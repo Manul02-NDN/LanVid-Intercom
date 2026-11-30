@@ -31,15 +31,18 @@ merge_opus() {
   mv "$b/liblanvid_core_opus.a" "$b/liblanvid_core.a"
 }
 
+OPUS_SRC=""
 slice() {  # name sysroot archs neon
   local b="$OUT/core-$1"
   cmake -S "$SDK_ROOT" -B "$b" -G "$GEN" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$2" \
     -DCMAKE_OSX_ARCHITECTURES="$3" -DCMAKE_OSX_DEPLOYMENT_TARGET="$DEPLOY" \
     -DLANVID_SDK_COMPONENTS=VIDEO -DLANVID_SDK_CORE_ONLY=ON -DLANVID_BUILD_SHARED=OFF \
-    -DLANVID_BUILD_TESTS=OFF -DLANVID_ENABLE_AVX2=OFF -DLANVID_ENABLE_NEON="$4" >/dev/null
+    -DLANVID_BUILD_TESTS=OFF ${OPUS_SRC:+"-DFETCHCONTENT_SOURCE_DIR_OPUS=$OPUS_SRC"} -DLANVID_ENABLE_AVX2=OFF -DLANVID_ENABLE_NEON="$4" >/dev/null
   cmake --build "$b" --target lanvid_core --parallel "$(sysctl -n hw.ncpu)"
   merge_opus "$b"
+  # Reuse the first slice's libopus checkout instead of git-cloning it again for every slice.
+  if [ -z "$OPUS_SRC" ] && [ -f "$b/_deps/opus-src/CMakeLists.txt" ]; then OPUS_SRC="$b/_deps/opus-src"; fi
 }
 
 make_ios_fw() {
