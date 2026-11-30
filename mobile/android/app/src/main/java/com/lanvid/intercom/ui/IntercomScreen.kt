@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -119,7 +121,7 @@ fun IntercomScreen(vm: IntercomViewModel) {
                         .border(1.dp, pal.border, RoundedCornerShape(11.dp))
                 ) {
                     Icon(
-                        imageVector = if (ui.speakerOut) Icons.Default.VolumeUp else Icons.Default.Hearing,
+                        imageVector = if (ui.speakerOut) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Hearing,
                         contentDescription = null,
                         tint = if (ui.speakerOut) pal.blue else pal.textSecondary
                     )
@@ -565,7 +567,7 @@ private fun PttDeckCard(
                 DeckActionBtn(Icons.Default.Lock, "LATCH", ui.latchActive, pal.blue, pal, Modifier.weight(1f), onLatch)
                 DeckActionBtn(Icons.Default.Notifications, tr(ui.langUk, "ВИКЛИК", "CHIME"), ui.chimeActive, pal.amber, pal, Modifier.weight(1f), onChime)
                 DeckActionBtn(if (ui.micMuted) Icons.Default.MicOff else Icons.Default.Mic, tr(ui.langUk, "МІК", "MIC"), ui.micMuted, pal.red, pal, Modifier.weight(1f), onMicMute)
-                DeckActionBtn(if (ui.listenMuted) Icons.Default.VolumeOff else Icons.Default.Headphones, tr(ui.langUk, "ІФБ", "IFB"), ui.listenMuted, pal.red, pal, Modifier.weight(1f), onListenMute)
+                DeckActionBtn(if (ui.listenMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.Default.Headphones, tr(ui.langUk, "ІФБ", "IFB"), ui.listenMuted, pal.red, pal, Modifier.weight(1f), onListenMute)
             }
         }
     }
