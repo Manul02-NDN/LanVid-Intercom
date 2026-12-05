@@ -149,18 +149,20 @@ int main() {
     float max_bp2_rms = 0.0f;
     float max_dir_rms = 0.0f;
 
-    for (int step = 0; step < 35; ++step) {
+    auto next_tick5 = std::chrono::steady_clock::now();
+    for (int step = 0; step < 50; ++step) {
         director.inject_mic_pcm(tone.data(), 480);
         bp1.inject_mic_pcm(tone.data(), 480);
-        std::this_thread::sleep_for(std::chrono::milliseconds(12));
+        next_tick5 += std::chrono::milliseconds(10);
+        std::this_thread::sleep_until(next_tick5);
 
-        if (bp1.pull_rx_pcm(rx_bp1, 480) > 0) {
+        while (bp1.pull_rx_pcm(rx_bp1, 480) > 0) {
             max_bp1_rms = std::max(max_bp1_rms, compute_rms(rx_bp1, 480));
         }
-        if (bp2.pull_rx_pcm(rx_bp2, 480) > 0) {
+        while (bp2.pull_rx_pcm(rx_bp2, 480) > 0) {
             max_bp2_rms = std::max(max_bp2_rms, compute_rms(rx_bp2, 480));
         }
-        if (director.pull_rx_pcm(rx_dir, 480) > 0) {
+        while (director.pull_rx_pcm(rx_dir, 480) > 0) {
             max_dir_rms = std::max(max_dir_rms, compute_rms(rx_dir, 480));
         }
     }
@@ -289,21 +291,25 @@ int main() {
     auto fill_noise = [&](float* dst, int n) {
         for (int i = 0; i < n; ++i) {
             lcg = lcg * 1664525u + 1013904223u;
-            dst[i] = (float(int32_t(lcg)) / 2147483648.0f) * 0.20f;
+            dst[i] = (float(int32_t(lcg)) / 2147483648.0f) * 0.28f;
         }
     };
 
     float noise_blk[480]{};
     double sq_cam1 = 0.0;
     int cnt_cam1 = 0;
-    for (int step = 0; step < 65; ++step) {
+    auto next_tick_n1 = std::chrono::steady_clock::now();
+    for (int step = 0; step < 70; ++step) {
         fill_noise(noise_blk, 480);
         bp1.inject_mic_pcm(noise_blk, 480);
-        std::this_thread::sleep_for(std::chrono::milliseconds(11));
-        if (director.pull_rx_pcm(rx_dir, 480) > 0 && step >= 35) {
-            for (int k = 0; k < 480; ++k) {
-                sq_cam1 += double(rx_dir[k]) * double(rx_dir[k]);
-                ++cnt_cam1;
+        next_tick_n1 += std::chrono::milliseconds(10);
+        std::this_thread::sleep_until(next_tick_n1);
+        while (director.pull_rx_pcm(rx_dir, 480) > 0) {
+            if (step >= 35) {
+                for (int k = 0; k < 480; ++k) {
+                    sq_cam1 += double(rx_dir[k]) * double(rx_dir[k]);
+                    ++cnt_cam1;
+                }
             }
         }
     }
@@ -318,14 +324,18 @@ int main() {
 
     double sq_cam2 = 0.0;
     int cnt_cam2 = 0;
-    for (int step = 0; step < 65; ++step) {
+    auto next_tick_n2 = std::chrono::steady_clock::now();
+    for (int step = 0; step < 70; ++step) {
         fill_noise(noise_blk, 480);
         bp2.inject_mic_pcm(noise_blk, 480);
-        std::this_thread::sleep_for(std::chrono::milliseconds(11));
-        if (director.pull_rx_pcm(rx_dir, 480) > 0 && step >= 35) {
-            for (int k = 0; k < 480; ++k) {
-                sq_cam2 += double(rx_dir[k]) * double(rx_dir[k]);
-                ++cnt_cam2;
+        next_tick_n2 += std::chrono::milliseconds(10);
+        std::this_thread::sleep_until(next_tick_n2);
+        while (director.pull_rx_pcm(rx_dir, 480) > 0) {
+            if (step >= 35) {
+                for (int k = 0; k < 480; ++k) {
+                    sq_cam2 += double(rx_dir[k]) * double(rx_dir[k]);
+                    ++cnt_cam2;
+                }
             }
         }
     }
@@ -485,12 +495,14 @@ int main() {
 
         float b1[480]{}, b2[480]{}, b3[480]{};
         float rms1 = 0.0f, rms2 = 0.0f, rms3 = 0.0f;
-        for (int step = 0; step < 40; ++step) {
+        auto next_tick10 = std::chrono::steady_clock::now();
+        for (int step = 0; step < 60; ++step) {
             op1.inject_mic_pcm(speech_tone.data(), 480);
-            std::this_thread::sleep_for(std::chrono::milliseconds(11));
-            if (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
-            if (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
-            if (op3.pull_rx_pcm(b3, 480) > 0) rms3 = std::max(rms3, compute_rms(b3, 480));
+            next_tick10 += std::chrono::milliseconds(10);
+            std::this_thread::sleep_until(next_tick10);
+            while (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
+            while (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
+            while (op3.pull_rx_pcm(b3, 480) > 0) rms3 = std::max(rms3, compute_rms(b3, 480));
         }
         CHECK(rms2 > 0.05f);                         // Op2 in Group 1 clearly hears Op1!
         CHECK(rms1 < 0.001f);                        // Mix-Minus: Op1 has ZERO self-echo!
