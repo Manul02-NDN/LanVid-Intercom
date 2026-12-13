@@ -82,6 +82,7 @@ public:
     }
     void apply_global_nr_to_all_channels() { lvi_apply_global_nr_to_all_channels(handle_); }
     void set_auto_ducking_db(float db) { lvi_set_auto_ducking_db(handle_, db); }
+    void set_chime_enabled(bool enabled) { lvi_set_chime_enabled(handle_, enabled ? 1 : 0); }
     void trigger_call_chime() { lvi_trigger_call_chime(handle_); }
     int set_audio_devices(const std::string& mic_id, const std::string& hp_id) {
         return lvi_set_audio_devices(handle_, mic_id.c_str(), hp_id.c_str());

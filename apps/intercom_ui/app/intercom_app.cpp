@@ -191,7 +191,24 @@ void IntercomApp::switch_role(LviRole role, uint64_t now_ms) {
 }
 
 void IntercomApp::handle_sdl_event(const SDL_Event& ev, uint64_t now_ms) {
+    if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST || ev.type == SDL_EVENT_WINDOW_MINIMIZED ||
+        ev.type == SDL_EVENT_WINDOW_HIDDEN) {
+        if (space_ptt_held_) {
+            space_ptt_held_ = false;
+            engine_.set_ptt(false);
+        }
+        for (uint32_t i = 0; i < LVI_MAX_CHANNELS; ++i) {
+            if (state_.talk_is_down[i]) {
+                state_.talk_is_down[i] = false;
+                engine_.set_channel_momentary_talk(i, false);
+            }
+        }
+        return;
+    }
     if (ev.type == SDL_EVENT_KEY_DOWN && !ImGui::GetIO().WantTextInput) {
+        if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
+            return;  // Let ImGui handle modal/popup keyboard navigation & Escape without firing PTT/Latch
+        }
         const SDL_Keycode key = ev.key.key;
         const bool mod_cmd = (ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
         const bool mod_shift = (ev.key.mod & SDL_KMOD_SHIFT) != 0;
@@ -204,9 +221,13 @@ void IntercomApp::handle_sdl_event(const SDL_Event& ev, uint64_t now_ms) {
         } else if (key == SDLK_A && !mod_cmd && state_.config.role == LVI_ROLE_DIRECTOR) {
             engine_.set_all_call(state_.telemetry.all_call == 0);
         } else if (key == SDLK_G && !mod_cmd && state_.config.role == LVI_ROLE_DIRECTOR) {
-            engine_.set_partyline_talk(LVI_GROUP_A, state_.telemetry.group_a_talk == 0);
+            if (!state_.groups.empty()) {
+                engine_.set_group_talk(state_.groups[0].id, state_.groups[0].talk_active == 0);
+            }
         } else if (key == SDLK_H && !mod_cmd && state_.config.role == LVI_ROLE_DIRECTOR) {
-            engine_.set_partyline_talk(LVI_GROUP_B, state_.telemetry.group_b_talk == 0);
+            if (state_.groups.size() >= 2) {
+                engine_.set_group_talk(state_.groups[1].id, state_.groups[1].talk_active == 0);
+            }
         } else if (key == SDLK_M && !mod_cmd) {
             if (mod_shift) {
                 const bool nm = (state_.telemetry.mic_muted == 0);
@@ -483,7 +504,8 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         icbs.on_open_connections_tab = [&]() { state_.tab = ActiveTab::Connections; };
         icbs.on_retry_port_5022 = [&]() {
             LviConfig next = state_.config;
-            next.intercom_port = 5024;
+            if (next.intercom_port == 0) next.intercom_port = 5024;
+            next.allow_ephemeral_port = 0;
             restart_with_config(next, now_ms);
         };
         render_intercom_view(state_, now_ms, pal, fonts_, icbs);
@@ -607,6 +629,11 @@ void IntercomApp::tick_and_render(uint64_t now_ms) {
         mcbs.on_exclusive_pgm_changed = [&](bool ex) {
             state_.config.exclusive_pgm_tally = ex ? 1 : 0;
             engine_.set_exclusive_pgm_tally(ex);
+            if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
+        };
+        mcbs.on_chime_enabled_changed = [&](bool en) {
+            state_.config.chime_enabled = en ? 1 : 0;
+            engine_.set_chime_enabled(en);
             if (state_.auto_save_config && !disable_config_io_) engine_.save_config();
         };
         mcbs.on_voice_profile_changed = [&](int br, int fm, bool fec, bool dtx, bool clar) {

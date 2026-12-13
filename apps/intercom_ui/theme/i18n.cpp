@@ -60,9 +60,9 @@ constexpr std::array<Entry, size_t(Str::Count)> kTable = {{
     {"Наприклад: CAM 1 — Загальний", "e.g. CAM 1 — Wide"},
     {"Жоден оператор ще не підключився. Відскануйте QR у вкладці «Підключення» або підключіть LanVid Camera / Белтпак.",
      "No operator stations connected yet. Scan the QR code in Connections or connect LanVid Camera / Beltpack."},
-    {"Порт :5022 зайнятий (напр., OBS) — Інтерком на :%u. Вкажіть порт %u у LanVid Camera або зупиніть Tally-сервер в OBS.",
-     "Port :5022 is busy (e.g. OBS) — Intercom bound :%u. Set Tally port %u in LanVid Camera or stop Tally server in OBS."},
-    {"Повторити :5022", "Retry :5022"},
+    {"Порт :%u зайнятий (напр., OBS) — Інтерком запущено на :%u. Вкажіть порт %u у LanVid Camera або звільніть порт :%u.",
+     "Port :%u is busy (e.g. OBS) — Intercom bound :%u. Set Tally port %u in LanVid Camera or free port :%u."},
+    {"Повторити :%u", "Retry :%u"},
 
     // Beltpack Console
     {"Станція оператора · Белтпак", "Operator Station · Beltpack"},

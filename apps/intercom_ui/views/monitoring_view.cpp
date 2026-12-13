@@ -262,24 +262,13 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
 
         ImGui::Dummy(ImVec2(0.0f, 10.0f));
 
-        // Sidetone + Auto-Ducking sliders side-by-side
-        const float half_w = std::max(120.0f, (right_ctrl_w - 18.0f) * 0.5f);
+        // Sidetone monitoring slider (full width; dead Program Auto-Ducking stub removed)
         ImGui::BeginGroup();
         ImGui::TextColored(pal.text_secondary, "%s (%d%%)", tr(state.lang, Str::LabelSidetone),
                            int(state.config.sidetone_gain * 100.0f + 0.5f));
         float st = state.config.sidetone_gain;
-        if (studio_slider_float("##sl_sidetone", &st, 0.0f, 1.0f, pal, half_w)) {
+        if (studio_slider_float("##sl_sidetone", &st, 0.0f, 1.0f, pal, right_ctrl_w)) {
             if (cbs.on_sidetone_changed) cbs.on_sidetone_changed(st);
-        }
-        ImGui::EndGroup();
-
-        ImGui::SameLine(0.0f, 18.0f);
-        ImGui::BeginGroup();
-        ImGui::TextColored(pal.text_secondary, "%s (%.0f dB)", tr(state.lang, Str::LabelAutoDucking),
-                           state.config.auto_ducking_db);
-        float duck = state.config.auto_ducking_db;
-        if (studio_slider_float("##sl_ducking", &duck, -24.0f, 0.0f, pal, half_w)) {
-            if (cbs.on_ducking_db_changed) cbs.on_ducking_db_changed(duck);
         }
         ImGui::EndGroup();
 
@@ -464,27 +453,33 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
             ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::CardIntercomAudio));
             ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
-            if (toggle_row("##tog_ex_pgm", tr(state.lang, Str::ToggleExclusivePgm),
-                           state.config.exclusive_pgm_tally != 0)) {
-                if (cbs.on_exclusive_pgm_changed) {
-                    cbs.on_exclusive_pgm_changed(state.config.exclusive_pgm_tally == 0);
+            const bool is_dir = (state.config.role == LVI_ROLE_DIRECTOR);
+            if (is_dir) {
+                if (toggle_row("##tog_ex_pgm", tr(state.lang, Str::ToggleExclusivePgm),
+                               state.config.exclusive_pgm_tally != 0)) {
+                    if (cbs.on_exclusive_pgm_changed) {
+                        cbs.on_exclusive_pgm_changed(state.config.exclusive_pgm_tally == 0);
+                    }
                 }
             }
             if (toggle_row("##tog_chime_en", tr(state.lang, Str::ToggleCallChime),
                            state.config.chime_enabled != 0)) {
-                state.config.chime_enabled = state.config.chime_enabled ? 0 : 1;
-                if (state.auto_save_config && cbs.on_save_config) cbs.on_save_config();
+                const bool next_chime = (state.config.chime_enabled == 0);
+                state.config.chime_enabled = next_chime ? 1 : 0;
+                if (cbs.on_chime_enabled_changed) cbs.on_chime_enabled_changed(next_chime);
             }
             if (toggle_row("##tog_autosave", tr(state.lang, Str::ToggleAutoSave),
                            state.auto_save_config)) {
                 state.auto_save_config = !state.auto_save_config;
                 if (state.auto_save_config && cbs.on_save_config) cbs.on_save_config();
             }
-            if (toggle_row("##tog_allow_grp_sw", tr(state.lang, Str::ToggleAllowClientGroupSwitch),
-                           state.config.allow_client_group_switch != 0)) {
-                if (cbs.on_allow_client_group_switch_changed) {
-                    cbs.on_allow_client_group_switch_changed(
-                        state.config.allow_client_group_switch == 0);
+            if (is_dir) {
+                if (toggle_row("##tog_allow_grp_sw", tr(state.lang, Str::ToggleAllowClientGroupSwitch),
+                               state.config.allow_client_group_switch != 0)) {
+                    if (cbs.on_allow_client_group_switch_changed) {
+                        cbs.on_allow_client_group_switch_changed(
+                            state.config.allow_client_group_switch == 0);
+                    }
                 }
             }
         }
@@ -583,6 +578,18 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
             return studio_toggle(tid, &v, pal);
         };
 
+        const bool is_dir_net = (state.config.role == LVI_ROLE_DIRECTOR);
+        if (!is_dir_net) {
+            if (fonts.small) ImGui::PushFont(fonts.small);
+            ImGui::TextColored(pal.text_muted, "%s",
+                               state.lang == UiLang::Uk
+                                   ? "У режимі Белтпака серверні порти не слухаються — вкажіть IP:Порт режисера у вкладці «Підключення»."
+                                   : "In Beltpack mode server bind/ports are inactive — set Director IP:Port in the Connections tab.");
+            if (fonts.small) ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            ImGui::BeginDisabled();
+        }
+
         // 1. Network Interface selector
         draw_setting_row_header(tr(state.lang, Str::LabelNetworkInterface),
                                 tr(state.lang, Str::SubNetworkInterface), pal, fonts);
@@ -662,6 +669,8 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
             if (cbs.on_restart_with_config) cbs.on_restart_with_config(next);
         }
 
+        if (!is_dir_net) ImGui::EndDisabled();
+
         ImGui::Dummy(ImVec2(0.0f, 10.0f));
         ImGui::Separator();
         ImGui::Dummy(ImVec2(0.0f, 10.0f));
@@ -697,7 +706,8 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
         ImGui::Separator();
         ImGui::Dummy(ImVec2(0.0f, 10.0f));
 
-        // 4. Discovery Services
+        // 4. Discovery Services (Director server advertisements)
+        if (!is_dir_net) ImGui::BeginDisabled();
         ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::GroupDiscoveryServices));
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
         if (toggle_row("##tog_disc_ic", tr(state.lang, Str::ToggleLanDiscovery),
@@ -718,6 +728,7 @@ void render_monitoring_view(AppState& state, const StudioPalette& pal, const Stu
             next.enable_mdns = next.enable_mdns ? 0 : 1;
             if (cbs.on_restart_with_config) cbs.on_restart_with_config(next);
         }
+        if (!is_dir_net) ImGui::EndDisabled();
     }
     end_studio_card();
     ImGui::EndGroup();

@@ -85,9 +85,11 @@ void draw_station_row(const LviChannelInfo& ch, int row_idx, AppState& state,
     const char* sync_lbl = tr(state.lang, Str::BtnSyncBadge);
     const float sw = ImGui::CalcTextSize(sync_lbl).x + 20.0f;
     ImGui::SetCursorScreenPos(ImVec2(toggle_x - sw - 12.0f, cy - 13.0f));
+    if (!ch.online) ImGui::BeginDisabled();
     if (studio_secondary_button("##st_sync_btn", sync_lbl, pal, 26.0f, sw)) {
         if (cbs.on_sync_badge) cbs.on_sync_badge(ch.slot_index);
     }
+    if (!ch.online) ImGui::EndDisabled();
 
     dl->AddLine(ImVec2(p0.x + 12.0f, p1.y - 1.0f), ImVec2(p1.x - 12.0f, p1.y - 1.0f),
                 to_u32(pal.border_subtle), 1.0f);
@@ -449,7 +451,7 @@ void render_connections_view(AppState& state, const StudioPalette& pal, const St
 
             ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStudioIp));
             ImGui::SetNextItemWidth(inner_w);
-            ImGui::InputTextWithHint("##bp_ip_in", "192.168.1.24", state.edit_studio_ip,
+            ImGui::InputTextWithHint("##bp_ip_in", "198.51.100.24", state.edit_studio_ip,
                                      sizeof(state.edit_studio_ip));
             ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
@@ -486,57 +488,6 @@ void render_connections_view(AppState& state, const StudioPalette& pal, const St
 
     ImGui::Dummy(ImVec2(0.0f, 24.0f));
     ImGui::EndGroup();
-
-    // ---- Modal: Manual Connect ----
-    if (state.show_manual_connect_modal) {
-        ImGui::OpenPopup("##modal_manual_bp");
-        state.show_manual_connect_modal = false;
-    }
-    ImGui::SetNextWindowSize(ImVec2(420.0f, 0.0f), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 18.0f));
-    if (ImGui::BeginPopupModal("##modal_manual_bp", nullptr,
-                               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize)) {
-        if (fonts.medium) ImGui::PushFont(fonts.medium);
-        ImGui::TextColored(pal.text_primary, "%s", tr(state.lang, Str::ManualConnectTitle));
-        if (fonts.medium) ImGui::PopFont();
-        if (fonts.small) ImGui::PushFont(fonts.small);
-        ImGui::TextWrapped("%s", tr(state.lang, Str::ManualConnectSubtitle));
-        if (fonts.small) ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0.0f, 10.0f));
-
-        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStudioIp));
-        ImGui::SetNextItemWidth(-1.0f);
-        ImGui::InputText("##m_ip", state.edit_studio_ip, sizeof(state.edit_studio_ip));
-
-        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStudioPort));
-        ImGui::SetNextItemWidth(120.0f);
-        ImGui::InputInt("##m_port", &state.edit_studio_port, 0, 0);
-        state.edit_studio_port = std::clamp(state.edit_studio_port, 1024, 65535);
-
-        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStationId));
-        ImGui::SetNextItemWidth(120.0f);
-        ImGui::InputInt("##m_sid", &state.edit_station_id, 1, 1);
-        state.edit_station_id = std::clamp(state.edit_station_id, 1, LVI_MAX_CHANNELS);
-
-        ImGui::TextColored(pal.text_secondary, "%s", tr(state.lang, Str::LabelStationName));
-        ImGui::SetNextItemWidth(-1.0f);
-        ImGui::InputText("##m_slbl", state.edit_station_label, sizeof(state.edit_station_label));
-
-        ImGui::Dummy(ImVec2(0.0f, 12.0f));
-        if (studio_primary_button("##m_ok", tr(state.lang, Str::BtnConnectNow), pal, 32.0f, 170.0f)) {
-            if (cbs.on_connect_beltpack) {
-                cbs.on_connect_beltpack(state.edit_studio_ip, uint16_t(state.edit_studio_port),
-                                        uint32_t(state.edit_station_id), state.edit_station_label);
-            }
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine(0.0f, 8.0f);
-        if (studio_secondary_button("##m_cancel", tr(state.lang, Str::BtnCancel), pal, 32.0f, 96.0f)) {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-    ImGui::PopStyleVar();
 
     // ---- Modal: Large QR Pairing ----
     if (state.show_qr_modal) {

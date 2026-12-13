@@ -1268,7 +1268,16 @@ void IntercomEngine::set_auto_ducking_db(float ducking_db) {
     auto_ducking_db_ = db;
 }
 
+void IntercomEngine::set_chime_enabled(bool enabled) {
+    std::lock_guard<std::mutex> lk(api_mu_);
+    cfg_.chime_enabled = enabled ? 1 : 0;
+}
+
 void IntercomEngine::trigger_call_chime() {
+    {
+        std::lock_guard<std::mutex> lk(api_mu_);
+        if (!cfg_.chime_enabled) return;
+    }
     dsp_.trigger_chime();
     std::lock_guard<std::mutex> lk(state_mu_);
     sync_sdk_routing_locked();
@@ -1767,10 +1776,17 @@ int IntercomEngine::pull_rx_pcm(float* out_samples, int frames) {
 #endif
 
     int got = 0;
+    int st_got = 0;
+    constexpr int kMaxBpFrames = 1920;
+    const int bp_cap = std::min(frames, kMaxBpFrames);
+    float bp_st_buf[kMaxBpFrames]{};
     {
         std::shared_lock<std::shared_mutex> slk(sdk_mu_);
         if (sdk_handle_) {
             got = lv_intercom_pull_rx_pcm(sdk_handle_, out_samples, frames);
+            if (sidetone_gain_atomic_.load(std::memory_order_relaxed) > 0.0f) {
+                st_got = lv_intercom_pull_sidetone_pcm(sdk_handle_, bp_st_buf, bp_cap);
+            }
         }
     }
 #ifndef LV_HAVE_PER_CAMERA_INTERCOM_RX
@@ -1781,10 +1797,19 @@ int IntercomEngine::pull_rx_pcm(float* out_samples, int frames) {
     const float target = listen_muted_atomic_.load(std::memory_order_relaxed)
                              ? 0.0f
                              : rx_volume_atomic_.load(std::memory_order_relaxed);
-    const float pk = VoiceDsp::apply_smooth_gain(out_samples, frames, target > 0.0f ? 1.0f : 0.0f,
-                                                 rx_smooth_gain_);
+    float pk = VoiceDsp::apply_smooth_gain(out_samples, frames, target > 0.0f ? 1.0f : 0.0f,
+                                           rx_smooth_gain_);
+    if (st_got > 0) {
+        float overall_peak = 0.0f;
+        for (int i = 0; i < frames; ++i) {
+            const float v = std::clamp(out_samples[i] + (i < st_got ? bp_st_buf[i] : 0.0f), -1.0f, 1.0f);
+            out_samples[i] = v;
+            overall_peak = std::max(overall_peak, std::fabs(v));
+        }
+        pk = std::max(pk, detail::linear_to_dbfs(overall_peak));
+    }
     rx_peak_dbfs_.store(pk, std::memory_order_relaxed);
-    return got;
+    return std::max(got, st_got);
 }
 
 std::vector<LviChannelInfo> IntercomEngine::list_channels() const {

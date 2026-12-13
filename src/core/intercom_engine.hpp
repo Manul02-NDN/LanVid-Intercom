@@ -52,6 +52,7 @@ public:
     void set_cameras_global_nr(bool enabled, float intensity);
     void apply_global_nr_to_all_channels();
     void set_auto_ducking_db(float ducking_db);
+    void set_chime_enabled(bool enabled);
     void trigger_call_chime();
     LviErrorCode set_audio_devices(const std::string& mic_id, const std::string& hp_id);
     void set_wifi_redundancy(bool enabled, uint32_t stagger_us);

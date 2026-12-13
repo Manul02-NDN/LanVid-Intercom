@@ -46,6 +46,7 @@ LVI_API void lvi_set_director_nr(LviHandle* handle, int enabled, float intensity
 LVI_API void lvi_set_cameras_global_nr(LviHandle* handle, int enabled, float intensity);
 LVI_API void lvi_apply_global_nr_to_all_channels(LviHandle* handle);
 LVI_API void lvi_set_auto_ducking_db(LviHandle* handle, float ducking_db);
+LVI_API void lvi_set_chime_enabled(LviHandle* handle, int enabled);
 LVI_API void lvi_trigger_call_chime(LviHandle* handle);
 LVI_API int lvi_set_audio_devices(LviHandle* handle, const char* mic_device_id,
                                   const char* headphones_device_id);

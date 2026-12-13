@@ -42,8 +42,8 @@ enum QrUriParser {
         return inet_pton(AF_INET, s, &addr) == 1
     }
 
-    /// Parses desktop QR URIs (`lanvid://connect?host=192.168.50.109&ihost=...&iport=5024&tport=5024&name=...`)
-    /// as well as `lanvid://intercom?ip=...&port=...` or plain `192.168.50.109:5024`.
+    /// Parses desktop QR URIs (`lanvid://connect?host=198.51.100.10&ihost=...&iport=5024&tport=5024&name=...`)
+    /// as well as `lanvid://intercom?ip=...&port=...` or plain `198.51.100.10:5024`.
     static func parse(_ raw: String) -> (ip: String, port: UInt16, name: String?)? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.lowercased().hasPrefix("lanvid://"),

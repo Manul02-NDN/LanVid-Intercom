@@ -494,7 +494,7 @@ void studio_intercom_chart_card(const char* id, float width, float height,
     }
 
     if (fonts.small) ImGui::PushFont(fonts.small);
-    char c_codec[72], c_wifi[64], c_duck[64], c_nr[64], c_pkts[64];
+    char c_codec[72], c_wifi[64], c_nr[64], c_pkts[64];
     std::snprintf(c_codec, sizeof(c_codec), "Opus %d kbps · %d ms%s%s",
                   cfg.voice_bitrate_kbps > 0 ? cfg.voice_bitrate_kbps : 16,
                   cfg.voice_frame_ms > 0 ? cfg.voice_frame_ms : 20,
@@ -502,8 +502,6 @@ void studio_intercom_chart_card(const char* id, float width, float height,
     std::snprintf(c_wifi, sizeof(c_wifi), "%s: %s (%u us)", tr(lang, Str::ChipWifiRed),
                   tel.wifi_redundancy ? tr(lang, Str::ChipOn) : tr(lang, Str::ChipOff),
                   unsigned(cfg.wifi_stagger_us));
-    std::snprintf(c_duck, sizeof(c_duck), "%s: %.0f dB", tr(lang, Str::ChipDucking),
-                  cfg.auto_ducking_db);
     if (cfg.role == LVI_ROLE_DIRECTOR) {
         std::snprintf(c_nr, sizeof(c_nr), "%s: TX %s%d%% · RX %s%d%%", tr(lang, Str::ChipNrStatus),
                       cfg.director_nr_enabled ? "" : "OFF/",
@@ -519,10 +517,10 @@ void studio_intercom_chart_card(const char* id, float width, float height,
                   static_cast<unsigned long long>(tel.tx_packets),
                   static_cast<unsigned long long>(tel.rx_packets));
 
-    const char* chips[5] = {c_codec, c_wifi, c_nr, c_duck, c_pkts};
+    const char* chips[4] = {c_codec, c_wifi, c_nr, c_pkts};
     float cx = p0.x + pad;
     const float cy = p1.y - 34.0f;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 4; ++i) {
         const ImVec2 ts = ImGui::CalcTextSize(chips[i]);
         const float chip_w = ts.x + 16.0f;
         if (cx + chip_w > p1.x - pad) break;
@@ -560,8 +558,15 @@ bool studio_audio_fader_vertical(const char* id, const char* title, float peak_d
     const float top_y = p0.y + 22.0f;
     const float bot_y = top_y + track_h;
 
-    const char* ticks[5] = {"+6", "0", "-12", "-24", "-48"};
-    const float tick_pos[5] = {0.0f, 0.25f, 0.50f, 0.72f, 0.94f};
+    const bool two_x = (max_gain > 1.5f);
+    const char* ticks[5] = {two_x ? "+6" : "0", two_x ? "0" : "-3", two_x ? "-6" : "-6", "-12", "-inf"};
+    const float tick_pos[5] = {
+        0.0f,
+        two_x ? (1.0f - std::clamp(1.0f / max_gain, 0.0f, 1.0f)) : (1.0f - std::clamp(0.708f / max_gain, 0.0f, 1.0f)),
+        1.0f - std::clamp(0.50f / max_gain, 0.0f, 1.0f),
+        1.0f - std::clamp(0.25f / max_gain, 0.0f, 1.0f),
+        0.96f,
+    };
     for (int i = 0; i < 5; ++i) {
         const float ty = top_y + tick_pos[i] * track_h;
         const ImVec2 ksz = ImGui::CalcTextSize(ticks[i]);

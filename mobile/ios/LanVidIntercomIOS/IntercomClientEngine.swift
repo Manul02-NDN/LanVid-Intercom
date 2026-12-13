@@ -122,7 +122,7 @@ final class IntercomClientEngine: ObservableObject {
         demoMode = true
         isConnected = true
         deskConfirmed = true
-        connectedIp = "192.168.1.14"
+        connectedIp = "198.51.100.14"
         connectedPort = 5024
         connectedDeskName = "Studio Desk (macOS)"
         assignedLabel = "iPhone 18 · CAM 1"

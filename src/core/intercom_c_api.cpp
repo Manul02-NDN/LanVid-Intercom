@@ -139,6 +139,10 @@ void lvi_set_exclusive_pgm_tally(LviHandle* handle, int enabled) {
     if (handle) handle->engine.set_exclusive_pgm_tally(enabled != 0);
 }
 
+void lvi_set_chime_enabled(LviHandle* handle, int enabled) {
+    if (handle) handle->engine.set_chime_enabled(enabled != 0);
+}
+
 void lvi_set_all_call(LviHandle* handle, int enabled) {
     if (handle) handle->engine.set_all_call(enabled != 0);
 }

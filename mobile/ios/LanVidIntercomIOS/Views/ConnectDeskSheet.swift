@@ -126,7 +126,7 @@ struct ConnectDeskSheet: View {
                                 .foregroundColor(pal.textSecondary)
 
                             HStack(spacing: 8) {
-                                TextField("192.168.1.10", text: $manualIp)
+                                TextField("198.51.100.10", text: $manualIp)
                                     .keyboardType(.numbersAndPunctuation)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()

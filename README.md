@@ -53,7 +53,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ./build/apps/intercom_ui/LanVidIntercom --role director --theme dark --lang uk
-./build/apps/intercom_ui/LanVidIntercom --role beltpack --host 192.168.1.24 --port 5022
+./build/apps/intercom_ui/LanVidIntercom --role beltpack --host 198.51.100.24 --port 5022
 ./build/apps/intercom_ui/LanVidIntercom --demo-loopback
 ```
 
@@ -65,5 +65,5 @@ ctest --test-dir build --output-on-failure
 ./build/lanvid_intercom_cli --list-audio
 ./build/lanvid_intercom_cli --scan-desks
 ./build/lanvid_intercom_cli --director --port 5022 --name "Main Studio"
-./build/lanvid_intercom_cli --beltpack --host 192.168.1.24 --port 5022 --id 2 --name "Sound"
+./build/lanvid_intercom_cli --beltpack --host 198.51.100.24 --port 5022 --id 2 --name "Sound"
 ```

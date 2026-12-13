@@ -21,10 +21,10 @@ int main() {
     lvi::IntercomEngine::default_config(orig);
     orig.role = LVI_ROLE_BELTPACK;
     std::snprintf(orig.desk_name, sizeof(orig.desk_name), "Studio A \"Main\"");
-    std::snprintf(orig.bind_ip, sizeof(orig.bind_ip), "192.168.10.20");
+    std::snprintf(orig.bind_ip, sizeof(orig.bind_ip), "198.51.100.20");
     orig.intercom_port = 5024;
     orig.discovery_port = 5025;
-    std::snprintf(orig.studio_ip, sizeof(orig.studio_ip), "192.168.10.5");
+    std::snprintf(orig.studio_ip, sizeof(orig.studio_ip), "198.51.100.5");
     orig.studio_port = 5022;
     orig.station_id = 4;
     std::snprintf(orig.station_label, sizeof(orig.station_label), "Sound Desk");

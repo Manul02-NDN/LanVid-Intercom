@@ -661,7 +661,7 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
     const LviTelemetry& tel = state.telemetry;
 
     // ---- Top Master Talkback, Isolated Groups & Noise Suppressor Card ----
-    const float master_h = 198.0f;
+    const float master_h = std::round(198.0f * std::max(1.0f, (state.ui_scale - 1.0f) * 0.65f + 1.0f));
     ImGui::SetCursorScreenPos(area0);
     if (begin_studio_card("##director_master_bar", ImVec2(w, master_h), pal, 14.0f, 14.0f)) {
         const float iw = ImGui::GetContentRegionAvail().x;
@@ -682,6 +682,7 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
                                                    : tr(state.lang, Str::BtnPttHold),
                              ptt_lit, pal.accent_red, pal.accent_red, ImVec4(1, 1, 1, 1), pal, 38.0f,
                              ptt_w, &ptt_mouse_held);
+        if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_AnyWindow)) ptt_mouse_held = false;
         static bool s_prev_ptt_mouse = false;
         if (ptt_mouse_held != s_prev_ptt_mouse) {
             s_prev_ptt_mouse = ptt_mouse_held;
@@ -703,11 +704,13 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
         }
 
         ImGui::SameLine(0.0f, gap);
+        if (!state.config.chime_enabled) ImGui::BeginDisabled();
         if (studio_accent_button("##master_chime", tr(state.lang, Str::BtnCallChime),
                                  tel.chime_active != 0, pal.accent_amber_bg, pal.accent_amber,
                                  pal.accent_amber, pal, 38.0f, chime_w)) {
             if (cbs.on_trigger_chime) cbs.on_trigger_chime();
         }
+        if (!state.config.chime_enabled) ImGui::EndDisabled();
 
         // Row 2A: Dynamic Isolated Groups Talk Strip (click = Talk to Group, + Група = Manage modal)
         ImGui::Dummy(ImVec2(0.0f, 6.0f));
@@ -985,14 +988,16 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
         if (begin_studio_card("##port_fallback_ban", ImVec2(w, ban_h), pal, 10.0f, 11.0f, false,
                               &pal.accent_amber)) {
             const float bw = ImGui::GetContentRegionAvail().x;
-            char btxt[220];
+            const unsigned req_port = unsigned(state.config.intercom_port ? state.config.intercom_port : 5024u);
+            char btxt[260];
             std::snprintf(btxt, sizeof(btxt), tr(state.lang, Str::PortFallbackBannerFmt),
-                          unsigned(tel.bound_port), unsigned(tel.bound_port));
+                          req_port, unsigned(tel.bound_port), unsigned(tel.bound_port), req_port);
             ImGui::AlignTextToFramePadding();
             if (fonts.small) ImGui::PushFont(fonts.small);
             ImGui::TextColored(pal.accent_amber, "%s", btxt);
             if (fonts.small) ImGui::PopFont();
-            const char* rlbl = tr(state.lang, Str::BtnRetryPort5022);
+            char rlbl[64];
+            std::snprintf(rlbl, sizeof(rlbl), tr(state.lang, Str::BtnRetryPort5022), req_port);
             const float rw = ImGui::CalcTextSize(rlbl).x + 22.0f;
             ImGui::SameLine(std::max(300.0f, 10.0f + bw - rw));
             if (studio_accent_button("##btn_retry_5022", rlbl, true, pal.accent_amber_bg,
@@ -1130,9 +1135,9 @@ void render_director_console(AppState& state, uint64_t now_ms, ImVec2 area0, ImV
                          to_u32(pl ? pal.accent_green_text : pal.text_muted), "Mix-Minus");
             if (fonts.small) ImGui::PopFont();
 
-            // Delete button
+            // Delete button (use Latin-1/Cyrillic guaranteed '×' instead of missing U+2715 '✕')
             ImGui::SetCursorScreenPos(ImVec2(rp.x + rw - 64.0f, rp.y + 6.0f));
-            if (studio_accent_button("##grp_del", "✕", false, pal.accent_red_bg, pal.accent_red,
+            if (studio_accent_button("##grp_del", "\xC3\x97", false, pal.accent_red_bg, pal.accent_red,
                                      pal.accent_red, pal, 26.0f, 54.0f)) {
                 if (cbs.on_delete_group) cbs.on_delete_group(g.id);
             }
@@ -1283,14 +1288,6 @@ void render_beltpack_console(AppState& state, ImVec2 area0, ImVec2 area1, const 
         ImGui::TextColored(dir_spk ? pal.accent_amber : pal.text_secondary, "%s",
                            dir_spk ? tr(state.lang, Str::BeltpackDirectorSpeaking)
                                    : tr(state.lang, Str::BeltpackDirectorIdle));
-        const float duck_db = (tel.ducking_gain < 0.98f) ? (20.0f * std::log10(std::max(0.05f, tel.ducking_gain)))
-                                                         : 0.0f;
-        char dtxt[32];
-        std::snprintf(dtxt, sizeof(dtxt), tr(state.lang, Str::BeltpackDuckingFmt), duck_db);
-        ImGui::SameLine(std::max(260.0f, 16.0f + iw - 125.0f));
-        studio_badge(dtxt, dir_spk ? pal.accent_amber_bg : pal.bg_pill_track,
-                     dir_spk ? pal.accent_amber : pal.text_muted, fonts);
-
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
         studio_vu_bar_horizontal(tel.listen_muted ? -120.0f : tel.rx_peak_dbfs, iw, 8.0f, pal);
     }
@@ -1385,6 +1382,7 @@ void render_beltpack_console(AppState& state, ImVec2 area0, ImVec2 area1, const 
                              iw, &bp_ptt_held);
         if (fonts.medium) ImGui::PopFont();
 
+        if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_AnyWindow)) bp_ptt_held = false;
         static bool s_bp_prev_ptt = false;
         if (bp_ptt_held != s_bp_prev_ptt) {
             s_bp_prev_ptt = bp_ptt_held;
@@ -1399,11 +1397,13 @@ void render_beltpack_console(AppState& state, ImVec2 area0, ImVec2 area1, const 
             if (cbs.on_latch_changed) cbs.on_latch_changed(tel.latch_active == 0);
         }
         ImGui::SameLine(0.0f, gap);
+        if (!state.config.chime_enabled) ImGui::BeginDisabled();
         if (studio_accent_button("##bp_chime", tr(state.lang, Str::BeltpackCallDirector),
                                  tel.chime_active != 0, pal.accent_amber_bg, pal.accent_amber,
                                  pal.accent_amber, pal, 40.0f, bw)) {
             if (cbs.on_trigger_chime) cbs.on_trigger_chime();
         }
+        if (!state.config.chime_enabled) ImGui::EndDisabled();
         ImGui::SameLine(0.0f, gap);
         if (studio_accent_button("##bp_micmute", tr(state.lang, Str::BeltpackMicMute),
                                  tel.mic_muted != 0, pal.accent_red_bg, pal.accent_red, pal.accent_red,

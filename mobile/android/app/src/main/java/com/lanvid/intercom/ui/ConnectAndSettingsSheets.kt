@@ -32,7 +32,7 @@ fun ConnectDeskDialog(
     onDisconnect: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var ipText by remember { mutableStateOf(ui.connectedIp.ifEmpty { "192.168.1.10" }) }
+    var ipText by remember { mutableStateOf(ui.connectedIp.ifEmpty { "198.51.100.10" }) }
     var portText by remember { mutableStateOf(ui.connectedPort.toString()) }
 
     Dialog(onDismissRequest = onDismiss) {

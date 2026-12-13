@@ -98,7 +98,6 @@ struct AppState {
 
     // Modals & scrolling
     bool show_qr_modal = false;
-    bool show_manual_connect_modal = false;
     bool show_groups_modal = false;
     char new_group_name[24]{};
     int new_group_color = 0;
