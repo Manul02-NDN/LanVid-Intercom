@@ -72,6 +72,9 @@ set(LVI_UI_SOURCES
 )
 
 add_executable(lanvid_intercom_app ${LVI_UI_SOURCES})
+if(WIN32)
+  target_sources(lanvid_intercom_app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resources/lanvid_intercom.rc)
+endif()
 set_target_properties(lanvid_intercom_app PROPERTIES
   OUTPUT_NAME "LanVidIntercom"
 )

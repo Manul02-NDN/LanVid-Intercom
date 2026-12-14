@@ -25,10 +25,12 @@
 		BED014311E33B3AFEEA3FFC7 /* voice_dsp.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C94DC779342A448D4E9F294F /* voice_dsp.cpp */; };
 		C13CF028150B4302377D673E /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7598326D512484C0BF08DBA /* CoreMedia.framework */; };
 		F243735C2FC671981664CFD8 /* MobileSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E1DAA8116F96C2F9522105 /* MobileSettingsSheet.swift */; };
+		F614C3EBB751F44FDB5E8CB3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 031D439189E56E1AA5BB42B8 /* Assets.xcassets */; };
 		FB60289BC4BA36EF836993B3 /* StudioTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D978ED0374171DC01A40786E /* StudioTheme.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		031D439189E56E1AA5BB42B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		07F584A0768BB119FB05A1B8 /* MobileAudioController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAudioController.swift; sourceTree = "<group>"; };
 		0B15C6A5108B4C8593186CCD /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
 		0CCE93A0C931C19C1631F83E /* IntercomClientEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntercomClientEngine.swift; sourceTree = "<group>"; };
@@ -98,6 +100,7 @@
 		7BA4C8F1E51485B3A2EE2F72 /* LanVidIntercomIOS */ = {
 			isa = PBXGroup;
 			children = (
+				031D439189E56E1AA5BB42B8 /* Assets.xcassets */,
 				1421EF038DDD07009A4E8A57 /* BridgingHeader.h */,
 				A1A8DF1487DCA4A023F93069 /* Info.plist */,
 				0CCE93A0C931C19C1631F83E /* IntercomClientEngine.swift */,
@@ -149,6 +152,7 @@
 			buildConfigurationList = B083CB3C9EABD612EBE27E9C /* Build configuration list for PBXNativeTarget "LanVidIntercom" */;
 			buildPhases = (
 				3533776C0FD467D5F2C167A0 /* Sources */,
+				D02EECD977E1943641F2842C /* Resources */,
 				CCB5A5D2A3AFADDCACEE176A /* Frameworks */,
 			);
 			buildRules = (
@@ -194,6 +198,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D02EECD977E1943641F2842C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F614C3EBB751F44FDB5E8CB3 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		3533776C0FD467D5F2C167A0 /* Sources */ = {
