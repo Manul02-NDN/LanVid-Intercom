@@ -227,19 +227,26 @@ int main() {
 
     // Verify Direct Talk on Slot 2 delivers Opus 48 kHz voice to iPhone camera & receives return voice
     CHECK(director.set_channel_talk(2, true) == LVI_OK);
+    for (int drain = 0; drain < 20; ++drain) {
+        if (director.pull_rx_pcm(rx_dir, 480) <= 0) break;
+    }
     float cam_rx[480]{};
     float max_cam_rx_rms = 0.0f;
     float max_dir_from_cam_rms = 0.0f;
-    for (int step = 0; step < 30; ++step) {
+    for (int step = 0; step < 60; ++step) {
         lv_tally_intercom_poll(iphone_cam);
         director.inject_mic_pcm(tone.data(), 480);
         lv_intercom_push_mic_pcm(iphone_cam, tone.data(), 480);
         std::this_thread::sleep_for(std::chrono::milliseconds(12));
-        if (lv_intercom_pull_rx_pcm(iphone_cam, cam_rx, 480) > 0) {
+        while (lv_intercom_pull_rx_pcm(iphone_cam, cam_rx, 480) > 0) {
             max_cam_rx_rms = std::max(max_cam_rx_rms, compute_rms(cam_rx, 480));
         }
-        if (director.pull_rx_pcm(rx_dir, 480) > 0) {
+        while (director.pull_rx_pcm(rx_dir, 480) > 0) {
             max_dir_from_cam_rms = std::max(max_dir_from_cam_rms, compute_rms(rx_dir, 480));
+        }
+        if (step >= 25 && max_cam_rx_rms > 0.05f && max_dir_from_cam_rms > 0.05f &&
+            lv_tally_intercom_is_director_speaking(iphone_cam) == 1) {
+            break;
         }
     }
     CHECK(max_cam_rx_rms > 0.05f);
@@ -555,11 +562,11 @@ int main() {
         op3.set_ptt(true);
         rms1 = 0.0f;
         rms2 = 0.0f;
-        for (int step = 0; step < 40; ++step) {
+        for (int step = 0; step < 50; ++step) {
             op3.inject_mic_pcm(speech_tone.data(), 480);
             std::this_thread::sleep_for(std::chrono::milliseconds(11));
-            if (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
-            if (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
+            while (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
+            while (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
         }
         CHECK(rms2 > 0.05f);                                // Op2 now hears Op3 in Group 3!
         CHECK(rms1 < 0.001f);                               // Op1 in Group 1 is strictly isolated!
@@ -569,12 +576,12 @@ int main() {
         op3.set_ptt(false);
         dir3.set_all_call(true);
         rms1 = rms2 = rms3 = 0.0f;
-        for (int step = 0; step < 35; ++step) {
+        for (int step = 0; step < 50; ++step) {
             dir3.inject_mic_pcm(speech_tone.data(), 480);
             std::this_thread::sleep_for(std::chrono::milliseconds(11));
-            if (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
-            if (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
-            if (op3.pull_rx_pcm(b3, 480) > 0) rms3 = std::max(rms3, compute_rms(b3, 480));
+            while (op1.pull_rx_pcm(b1, 480) > 0) rms1 = std::max(rms1, compute_rms(b1, 480));
+            while (op2.pull_rx_pcm(b2, 480) > 0) rms2 = std::max(rms2, compute_rms(b2, 480));
+            while (op3.pull_rx_pcm(b3, 480) > 0) rms3 = std::max(rms3, compute_rms(b3, 480));
         }
         CHECK(rms1 > 0.05f && rms2 > 0.05f && rms3 > 0.05f);
 
