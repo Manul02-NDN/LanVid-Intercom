@@ -12,8 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS (arm64)
-            os: macos-15
+          - name: macOS (Intel x86_64)
+            # Hosted macOS arm64 pools (`macos-15`, `macos-26`) fail runner acquisition due to capacity -> Intel runner.
+            os: macos-26-intel
           - name: Windows (x64)
             os: windows-2022
           - name: Linux (Ubuntu 24.04 x86_64)
@@ -21,6 +22,7 @@ jobs:
 
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
 
     steps:
       - name: Checkout LanVid Intercom
@@ -51,7 +53,12 @@ jobs:
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install cmake ninja sdl3
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            curl -fsSL https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-mac.zip -o "$RUNNER_TEMP/ninja-mac.zip"
+            sudo unzip -o -q "$RUNNER_TEMP/ninja-mac.zip" -d /usr/local/bin
+            sudo chmod +x /usr/local/bin/ninja
+          fi
 
       - name: Build & Install LanVidSDK (Video + Tally/Intercom)
         shell: bash
@@ -92,7 +99,12 @@ jobs:
 
   ios-mobile-build:
     name: iOS Mobile Intercom (SwiftUI + LanVidCore)
-    runs-on: macos-15
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_ENV_HINTS: 1
     steps:
       - name: Checkout LanVid Intercom
         uses: actions/checkout@v4
@@ -102,17 +114,23 @@ jobs:
           repository: Manul02-NDN/lanvid
           path: _deps/lanvid
       - name: Install build tools
-        run: brew install cmake ninja xcodegen
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            curl -fsSL https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-mac.zip -o "$RUNNER_TEMP/ninja-mac.zip"
+            sudo unzip -o -q "$RUNNER_TEMP/ninja-mac.zip" -d /usr/local/bin
+            sudo chmod +x /usr/local/bin/ninja
+          fi
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
       - name: Build LanVidCore XCFramework (iOS + Simulator)
         run: |
           LANVID_SDK_ROOT="$PWD/_deps/lanvid" LANVID_IOS_SIM_ARM64_ONLY=1 \
             ./mobile/ios/scripts/build_core.sh
-      - name: Generate & Build iOS Intercom App (Simulator)
+      - name: Generate & Build iOS Intercom App (Device arm64)
         run: |
           cd mobile/ios
           xcodegen generate
           xcodebuild -project LanVidIntercom.xcodeproj -scheme LanVidIntercom \
-            -configuration Debug -sdk iphonesimulator -arch arm64 \
+            -configuration Debug -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO build
 
   android-mobile-build:
