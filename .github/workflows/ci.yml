@@ -120,7 +120,12 @@ jobs:
             sudo unzip -o -q "$RUNNER_TEMP/ninja-mac.zip" -d /usr/local/bin
             sudo chmod +x /usr/local/bin/ninja
           fi
-          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            unzip -o -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xg"
+            sudo install -m 755 "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" /usr/local/bin/xcodegen
+            sudo cp -R "$RUNNER_TEMP/xg/xcodegen/share" /usr/local/
+          fi
       - name: Build LanVidCore XCFramework (iOS + Simulator)
         run: |
           LANVID_SDK_ROOT="$PWD/_deps/lanvid" LANVID_IOS_SIM_ARM64_ONLY=1 \
